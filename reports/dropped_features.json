@@ -1,0 +1,12 @@
+{
+  "audio": [
+    "rolloff_mean",
+    "rolloff_min"
+  ],
+  "midi": [],
+  "lyrics": [
+    "emb_127",
+    "emb_223",
+    "emb_319"
+  ]
+}

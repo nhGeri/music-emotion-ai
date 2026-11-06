@@ -1,0 +1,44 @@
+# Telepítés (a torch külön, CUDA-s indexről – lásd README):
+#   pip install torch --index-url https://download.pytorch.org/whl/cu128
+#   pip install -r requirements.txt
+#   pip install -e .
+
+# Adat és numerika
+numpy>=1.26
+pandas>=2.2
+pyarrow>=15
+scipy>=1.12
+tqdm
+
+# Audio
+librosa>=0.10.2
+soundfile>=0.12
+
+# MIDI
+pretty_midi>=0.2.10
+
+# Szöveg
+nltk>=3.8
+sentence-transformers>=3.0
+
+# Klasszikus ML
+scikit-learn>=1.5
+xgboost>=2.0
+umap-learn>=0.5
+
+# Mély tanulás és export
+onnx>=1.16
+onnxruntime>=1.18
+
+# Vizualizáció
+matplotlib>=3.8
+seaborn>=0.13
+
+# App
+streamlit>=1.40
+
+# Fejlesztés
+jupyter
+ipykernel
+pytest
+kaggle

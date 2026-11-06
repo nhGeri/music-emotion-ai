@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# Adatok – a dataset szerzői jogi okokból nem kerül a repóba
+data/**
+!data/**/
+!data/**/.gitkeep
+
+# Modell-artefaktumok (nagyok, újragenerálhatók); a meta.json maradhat
+models/*
+!models/.gitkeep
+!models/meta.json
+
+# Kaggle API kulcs
+kaggle.json
+
+# IDE / OS
+.vscode/
+.idea/
+.vs/
+Thumbs.db
+.DS_Store

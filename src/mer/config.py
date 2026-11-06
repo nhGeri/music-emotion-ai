@@ -1,0 +1,61 @@
+"""Közös beállítások: utak, audio paraméterek, seed, klaszternevek.
+
+Minden szkript és notebook innen olvassa a konstansokat, hogy a feldolgozás
+a tanításnál és az appban garantáltan ugyanaz legyen.
+"""
+
+from pathlib import Path
+
+# --- Utak ---
+ROOT = Path(__file__).resolve().parents[2]
+DATA_DIR = ROOT / "data"
+RAW_DIR = DATA_DIR / "raw"
+DATASET_DIR = RAW_DIR / "dataset"  # a Kaggle zip kicsomagolva
+INTERIM_DIR = DATA_DIR / "interim"
+PROCESSED_DIR = DATA_DIR / "processed"
+OWN_DIR = DATA_DIR / "own"
+MODELS_DIR = ROOT / "models"
+REPORTS_DIR = ROOT / "reports"
+FIGURES_DIR = REPORTS_DIR / "figures"
+
+INDEX_CSV = INTERIM_DIR / "index.csv"
+SPLITS_CSV = INTERIM_DIR / "splits.csv"
+RESULTS_CSV = REPORTS_DIR / "results.csv"
+AUDIO_FEATURES = PROCESSED_DIR / "audio_features.parquet"
+MELS_DIR = PROCESSED_DIR / "mels"
+LYRICS_EMBEDDINGS = PROCESSED_DIR / "lyrics_embeddings.parquet"
+MIDI_FEATURES = PROCESSED_DIR / "midi_features.parquet"
+FEATURE_ANALYSIS_MD = REPORTS_DIR / "feature_analysis.md"
+DROPPED_FEATURES_JSON = REPORTS_DIR / "dropped_features.json"
+INVENTORY_MD = REPORTS_DIR / "data_inventory.md"
+OWN_LABELS_CSV = OWN_DIR / "labels.csv"
+
+# --- Reprodukálhatóság ---
+SEED = 42
+N_FOLDS = 5
+
+# --- Audio ---
+SAMPLE_RATE = 22_050
+CLIP_SECONDS = 30.0
+N_MFCC = 20
+N_MELS = 128
+N_FFT = 2048
+HOP_LENGTH = 512
+N_FRAMES = 1 + int(SAMPLE_RATE * CLIP_SECONDS) // HOP_LENGTH  # spektrogram szélessége
+MEL_TOP_DB = 80.0
+
+# --- Dalszöveg ---
+LYRICS_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+LYRICS_CHUNK_WORDS = 150  # a modell legfeljebb 256 tokent olvas egyszerre
+
+# --- Címkék (MIREX 5 klaszter) ---
+CLUSTERS = {
+    1: "Magabiztos, szenvedélyes, lendületes",
+    2: "Vidám, barátságos, játékos",
+    3: "Melankolikus, keserédes, elgondolkodtató",
+    4: "Humorosan könnyed, szeszélyes",
+    5: "Agresszív, intenzív, feszült",
+}
+N_CLASSES = len(CLUSTERS)
+
+MODALITIES = ("audio", "lyrics", "midi")
