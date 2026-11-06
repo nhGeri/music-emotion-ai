@@ -28,6 +28,7 @@ MIDI_FEATURES = PROCESSED_DIR / "midi_features.parquet"
 FEATURE_ANALYSIS_MD = REPORTS_DIR / "feature_analysis.md"
 DROPPED_FEATURES_JSON = REPORTS_DIR / "dropped_features.json"
 INVENTORY_MD = REPORTS_DIR / "data_inventory.md"
+PROTOCOL_MD = REPORTS_DIR / "evaluation_protocol.md"
 OWN_LABELS_CSV = OWN_DIR / "labels.csv"
 
 # --- Reprodukálhatóság ---

@@ -47,6 +47,8 @@ A tárgy a problémához illő algoritmusok kiválasztását és összehasonlít
 | MIDI | 196 | csak kis részhalmaz |
 | **Mindhárom modalitás** | **193** | ezen lehet *igazságosan* összehasonlítani a kombinációkat |
 
+A duplikátumok kizárása (F5) után a kísérletek 892 dalon futnak: 753 dalszöveg, 193 MIDI, 190 dal mindhárom modalitással.
+
 **5 MIREX klaszter:** 1 – magabiztos/szenvedélyes, 2 – vidám/játékos, 3 – melankolikus/keserédes, 4 – humoros/szeszélyes, 5 – agresszív/feszült.
 
 **Ebből következő tervezési döntések:**
@@ -54,7 +56,7 @@ A tárgy a problémához illő algoritmusok kiválasztását és összehasonlít
 1. **Kicsi az adat → nem egyetlen train/test split**, hanem rögzített, rétegzett 5-fold keresztvalidáció (és ismételt futtatás több seeddel). Az eredményt *átlag ± szórás* formában közöljük. A foldokat egyszer generáljuk le és elmentjük (`data/splits.csv`), minden modell ugyanazt használja.
 2. **A normalizálás/skálázás mindig csak a train foldon illesztődik** (sklearn `Pipeline`), különben adatszivárgás.
 3. **Modalitásonként eltérő mintaszám** → két kiértékelési szint:
-   - *A) Közös részhalmaz (~193 dal):* A, L, M, A+L, A+M, L+M, A+L+M – ez a „tiszta” összehasonlítás.
+   - *A) Közös részhalmaz (190 dal):* A, L, M, A+L, A+M, L+M, A+L+M – ez a „tiszta” összehasonlítás.
    - *B) Teljes elérhető adat:* minden modalitás a saját maximumán tanul, a fúzió hiányzó modalitást is kezel.
 4. **Nagy modell nulláról nem tanítható ennyi adaton** → előtanított reprezentációk (szöveges embedding, opcionálisan előtanított audio-embedding) + kis fejek; BERT finomhangolás csak kísérletként.
 5. **Referencia:** az eredeti cikk audio-only ~44%, multimodális ~61% F-measure eredményt közölt (a pontos számokat és a protokollt a cikkből ellenőrizzük, mielőtt összevetjük).
@@ -168,11 +170,11 @@ Minden fázis végén: **kimenet** (amit le kell tenni) és **kész, ha** (ellen
 - **Kimenet:** `processed/midi_features.parquet` (`scripts/extract_midi.py`), [reports/feature_analysis.md](reports/feature_analysis.md), `reports/dropped_features.json` (`scripts/analyze_features.py`). **Kész, ha:** 196 sor, dokumentált szűrési döntések. ✅ (`tests/test_midi_features.py`, `tests/test_selection.py`)
 
 ### F5 – EDA, szemléltetés, kiértékelési protokoll (5. hét – határidő: adathalmaz szemléltetése)
-- [ ] `notebooks/01_eda.ipynb`: klaszter-eloszlás, modalitás-átfedés (Venn), feature-ök klaszterenkénti boxplotjai, korrelációs heatmap, PCA-ábrák modalitásonként klaszter szerint színezve, példa spektrogramok klaszterenként
-- [ ] Metrikák rögzítése: **macro-F1 (fő metrika)**, accuracy, klaszterenkénti precision/recall, konfúziós mátrix, ROC/AUC
-- [ ] `data/interim/splits.csv`: rétegzett 5-fold, fix seed, `StratifiedGroupKFold` – csoport: `dup_group` (duplikált dalok) és lehetőleg előadó (665 előadó van, nevük nem egységes, pl. „Dury, Ian” vs. „Ian Dury & The Blockheads”)
-- [ ] Döntés a duplikátumokról: az órai anyag a duplikátumok eltávolítását javasolja; a 3 ütköző címkéjű párnál megtartás vs. kizárás
-- **Kimenet:** bemutatható EDA notebook + ábrák. **Kész, ha:** a splitek fixek és minden későbbi kísérlet ezeket használja.
+- [x] `notebooks/01_eda.ipynb`: klaszter-eloszlás, modalitás-átfedés (a négy kombináció oszlopdiagramja, mert minden dalhoz van hang), feature-ök klaszterenkénti boxplotjai, korrelációs heatmap, PCA-ábrák modalitásonként klaszterenkénti paneleken, példa spektrogramok klaszterenként
+- [x] Metrikák rögzítése: **macro-F1 (fő metrika)**, accuracy, klaszterenkénti precision/recall, konfúziós mátrix, ROC/AUC, top-2 pontosság
+- [x] `data/interim/splits.csv`: 5-fold, seed 42, `StratifiedGroupKFold`. Egyetlen csoportoszlop: az azonos dalok és az azonos előadók dalai egy csoportba kerülnek (634 csoport), a duplikátumpár összeköti az előadó eltérő írásmódjait is. Rétegzés: klaszter + `has_midi`
+- [x] Duplikátumok: az 5 azonos címkéjű párból egy példány marad, a 3 ütköző pár mind a 6 dala kimarad. 892 dal marad (753 szöveg, 193 MIDI, 190 mindhárom). A kizárást a `splits.csv` intézi, a feature-fájlok érintetlenek
+- **Kimenet:** bemutatható EDA notebook + ábrák (`reports/figures`), [reports/evaluation_protocol.md](reports/evaluation_protocol.md) (`scripts/make_splits.py`). **Kész, ha:** a splitek fixek és minden későbbi kísérlet ezeket használja. ✅ (`tests/test_data.py`)
 
 ### F6 – Klasszikus baseline-ok (5–6. hét)
 - [ ] `scripts/train.py --modality audio|lyrics|midi --model ...`
@@ -211,6 +213,8 @@ Minden fázis végén: **kimenet** (amit le kell tenni) és **kész, ha** (ellen
 - [ ] Konfúziós mátrixok – mely klaszterek keverednek (várhatóan 1↔5 és 2↔4)
 - [ ] Statisztikai összevetés a top modellek között (pl. páros t-teszt / Wilcoxon a foldokon)
 - [ ] Hibaelemzés: rosszul osztályozott dalok meghallgatása; jellemző-fontosság (Random Forest, XGBoost)
+- [ ] Top-2 pontosság: milyen gyakran van a helyes klaszter az első két tipp között; ebből állítjuk be az app „közel van” határát
+- [ ] Whisper-átirat hatása: a szöveges ág eredménye az eredeti és a klipekből kiírt szövegeken
 - [ ] Gyakorlati szempontok: modellméret, inferencia-idő CPU-n
 - [ ] Összevetés az eredeti 2013-as cikkel
 - **Kimenet:** `notebooks/05_results.ipynb`. **Kész, ha:** indokoltan kiválasztott végleges modellek modalitásonként + fúziós módszer.
@@ -224,14 +228,16 @@ Minden fázis végén: **kimenet** (amit le kell tenni) és **kész, ha** (ellen
 
 ### F14 – Webalkalmazás (10–11. hét)
 - [ ] Streamlit app: audio feltöltés (mp3/wav) **vagy mikrofonos felvétel**, opcionális dalszöveg beillesztés, opcionális MIDI feltöltés
+- [ ] Dalszöveg forrása: a megadott szöveg az elsődleges; ha nincs, a Whisper kiírja a dalból, és a felhasználó javíthatja; ha nincs érthető ének, a szöveges ág kimarad (a hangszeres részeken kitalált szöveget szűrni kell)
 - [ ] Eredmény: előrejelzett klaszter + leírás, valószínűségi oszlopdiagram, modalitásonkénti hozzájárulás, spektrogram megjelenítése
+- [ ] Két klaszter kijelzése: ha a második valószínűség közel van az elsőhöz, mindkettő megjelenik, a domináns elöl (a határ az F12-ből jön)
 - [ ] Hosszabb dal esetén: 30 s-os ablakokra bontás, átlagolás (opcionálisan érzelem az idő függvényében)
 - [ ] Visszajelzés gomb („Egyetértesz?”) – a bemutatón mások próbálgatásaiból új címkézett adat gyűlik
 - [ ] Mobilon is használható elrendezés (a mobilapp-követelményt reszponzív webappal fedjük le)
-- **Kész, ha:** egy ismeretlen dalra az app 5 mp-en belül eredményt ad.
+- **Kész, ha:** egy ismeretlen dalra az app Whisper nélkül 5 mp-en belül eredményt ad; a Whisperrel mért időt külön rögzítjük.
 
 ### F15 – Docker (13. hét)
-- [ ] `Dockerfile` (python:3.11-slim + ffmpeg + libsndfile), CPU-s függőségek, a szöveges embedding modell letöltése build időben
+- [ ] `Dockerfile` (python:3.11-slim + ffmpeg + libsndfile), CPU-s függőségek, a szöveges embedding modell és a Whisper modell letöltése build időben
 - [ ] `docker-compose.yml`, a dataset **nem** kerül az image-be (csak a modellek)
 - **Kész, ha:** `docker compose up` után a `localhost:8501` működik egy tiszta gépen.
 
@@ -260,7 +266,8 @@ Minden fázis végén: **kimenet** (amit le kell tenni) és **kész, ha** (ellen
 | mp3 dekódolás Windowson | ffmpeg telepítése az F0-ban |
 | Nagy Docker image (torch + transformers) | CPU-only torch, vagy a szöveg-encoder ONNX exportja |
 | Szerzői jog | A dataset nem kerül a repóba / image-be / appba |
-| Az app dalszövege angol | Felületen jelezni; opcionálisan Whisper-alapú automatikus átirat |
+| A szöveges ág angol dalszövegekre épül | Felületen jelezni, hogy más nyelvű daloknál nem megbízható |
+| A Whisper-átirat hibás vagy lassú (ének zene mellett, gyenge gép) | Javítható szöveg az appban, hatás mérése az F12-ben, kisebb Whisper-változat, végső esetben a szöveges ág kikapcsolása |
 
 ---
 

@@ -62,3 +62,115 @@ def test_index_modality_overlap():
     index = data.build_index()
     assert index[["has_audio", "has_lyrics", "has_midi"]].sum().tolist() == [903, 764, 196]
     assert (index.has_audio & index.has_lyrics & index.has_midi).sum() == 193
+
+
+def _songs(rows):
+    """Szintetikus index: (song_id, artist, cluster, dup_group, has_midi)."""
+    frame = pd.DataFrame(rows, columns=["song_id", "artist", "cluster", "dup_group", "has_midi"])
+    frame["has_audio"] = True
+    frame["has_lyrics"] = True
+    n_labels = frame.groupby("dup_group")["cluster"].transform("nunique")
+    frame["label_conflict"] = n_labels > 1
+    return frame
+
+
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        ("Dury, Ian", "Ian Dury & The Blockheads"),
+        ("Jam [1]", "Jam"),
+        ("Jesus & Mary Chain", "Jesus And Mary Chain"),
+        ("AC/DC", "AC-DC"),
+        ("T.Rex", "T Rex"),
+        ("Joy Division", "Jou Division"),
+    ],
+)
+def test_artist_keys_match_spelling_variants(first, second):
+    assert data.artist_keys(first) == data.artist_keys(second)
+
+
+def test_artist_keys_keep_every_credited_artist():
+    assert data.artist_keys("Faces/Stewart, Rod") == ["faces", "rod stewart"]
+
+
+def test_artist_keys_of_missing_artist_is_empty():
+    assert data.artist_keys(float("nan")) == []
+
+
+def test_split_groups_merge_spellings_through_duplicate_pair():
+    # A normalizálás nem köti össze a két nevet, csak a duplikátumpár
+    index = _songs([
+        ("001", "Alpha Band", 1, "001", False),
+        ("002", "Alpha Band", 2, "002", False),
+        ("003", "Beta Trio", 1, "001", False),
+        ("004", "Beta Trio", 3, "004", False),
+        ("005", "Gamma", 3, "005", False),
+    ])
+    groups = data.split_groups(index)
+    assert groups.iloc[:4].nunique() == 1
+    assert groups.iloc[4] != groups.iloc[0]
+
+
+def test_songs_without_artist_stay_separate():
+    index = _songs([
+        ("001", float("nan"), 1, "001", False),
+        ("002", float("nan"), 1, "002", False),
+    ])
+    assert data.split_groups(index).nunique() == 2
+
+
+def test_excluded_songs_keep_one_copy_unless_labels_conflict():
+    index = _songs([
+        ("001", "A", 1, "001", False),
+        ("002", "A", 1, "001", False),
+        ("003", "B", 1, "003", False),
+        ("004", "B", 2, "003", False),
+        ("005", "C", 1, "005", False),
+    ])
+    assert data.excluded_songs(index).to_dict() == {
+        "002": "duplikátum", "003": "ütköző címke", "004": "ütköző címke",
+    }
+
+
+def test_excluded_songs_prefer_copy_with_more_modalities():
+    index = _songs([("001", "A", 1, "001", False), ("002", "A", 1, "001", True)])
+    assert list(data.excluded_songs(index).index) == ["001"]
+
+
+@pytest.fixture(scope="module")
+def splits():
+    return data.load_splits()
+
+
+@pytest.mark.skipif(not config.SPLITS_CSV.exists(), reason="a splitek még nem készültek el")
+class TestSplits:
+    def test_size_after_exclusions(self, splits):
+        assert len(splits) == 892
+        assert splits["song_id"].is_unique
+        assert splits["has_midi"].sum() == 193
+        assert splits["has_lyrics"].sum() == 753
+
+    def test_excluded_songs_are_missing(self, splits):
+        assert not set(data.excluded_songs(data.load_index()).index) & set(splits["song_id"])
+
+    def test_no_group_crosses_folds(self, splits):
+        assert (splits.groupby("group")["fold"].nunique() == 1).all()
+
+    def test_no_duplicate_pair_survives(self, splits):
+        index = data.load_index().set_index("song_id").loc[splits["song_id"]]
+        assert index["dup_group"].is_unique
+
+    def test_folds_are_balanced(self, splits):
+        sizes = splits["fold"].value_counts()
+        assert sorted(sizes.index) == list(range(config.N_FOLDS))
+        assert sizes.max() - sizes.min() <= 0.1 * sizes.mean()
+
+    def test_every_fold_has_midi_songs_of_every_cluster(self, splits):
+        midi = splits[splits["has_midi"]]
+        table = pd.crosstab(midi["fold"], midi["cluster"])
+        assert table.shape == (config.N_FOLDS, config.N_CLASSES)
+        assert (table >= 3).all().all()
+
+    def test_splits_are_reproducible(self, splits):
+        again = data.make_splits(data.load_index())
+        assert again["fold"].tolist() == splits["fold"].tolist()

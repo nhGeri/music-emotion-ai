@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import hashlib
 import re
+import unicodedata
 import warnings
+from collections.abc import Iterable
 from pathlib import Path
 
 import numpy as np
@@ -19,6 +21,9 @@ import pandas as pd
 from mer import config
 
 _MOVE_RE = re.compile(r'move\s+(\d{3})\.mp3\s+"Cluster (\d)\\([^\\]+)\\')
+_ARTIST_SEPARATOR = re.compile(r"\s(?:&|and|feat\.?|featuring|with)\s")
+# Elírások a metaadatban, amiket a normalizálás nem old meg (kulcs → helyes kulcs)
+ARTIST_ALIASES = {"division jou": "division joy", "cash johnny r": "cash johnny"}
 
 
 def read_text(path: Path) -> str:
@@ -193,31 +198,117 @@ def _title_key(index: pd.DataFrame) -> pd.Series:
     return index["title"].str.lower().str.replace(r"[^a-z0-9]", "", regex=True)
 
 
+def _connect(items: list, links: Iterable[list]) -> dict:
+    """Összefüggő csoportok: elem → a csoportja képviselője."""
+    parent = {item: item for item in items}
+
+    def find(x):
+        while parent[x] != x:
+            x = parent[x]
+        return x
+
+    for ids in links:
+        for other in ids[1:]:
+            parent[find(other)] = find(ids[0])
+    return {item: find(item) for item in items}
+
+
 def mark_duplicates(index: pd.DataFrame) -> pd.DataFrame:
     """`dup_group`: ugyanaz a dal több song_id alatt (azonos dalszöveg/MIDI vagy
     azonos cím + előadó). A splitelésnél egy csoport egy foldba kerül.
     `label_conflict`: a csoporton belül eltér a klaszter."""
     out = index.copy()
-    parent = {sid: sid for sid in out["song_id"]}
-
-    def find(x: str) -> str:
-        while parent[x] != x:
-            x = parent[x]
-        return x
-
     keys = out.assign(title_artist=_title_key(out) + "|" + out["artist"].str.lower())
-    for column in ("lyrics_md5", "midi_md5", "title_artist"):
-        if column not in keys:
-            continue
-        for ids in duplicate_groups(keys, column):
-            for other in ids[1:]:
-                parent[find(other)] = find(ids[0])
-
-    out["dup_group"] = [find(sid) for sid in out["song_id"]]
+    links = [
+        ids
+        for column in ("lyrics_md5", "midi_md5", "title_artist")
+        if column in keys
+        for ids in duplicate_groups(keys, column)
+    ]
+    roots = _connect(list(out["song_id"]), links)
+    out["dup_group"] = out["song_id"].map(roots)
     n_clusters = out.groupby("dup_group")["cluster"].transform("nunique")
     out["label_conflict"] = n_clusters > 1
     return out
 
 
+def artist_keys(name: object) -> list[str]:
+    """Egy előadó-mező normalizált nevei, közreműködőnként egy.
+
+    A szavak sorba rendezése egyenlővé teszi a „Dury, Ian” és az „Ian Dury”
+    alakot. Az „&” utáni rész (kísérő zenekar) elmarad. Ha ettől két előadó
+    tévesen összeesik, az csak szigorúbb szétválasztást jelent.
+    """
+    if not isinstance(name, str):
+        return []
+    text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+    text = re.sub(r"\[[^\]]*\]", " ", text).replace("ac/dc", "ac dc")
+    keys = []
+    for part in text.split("/"):
+        lead = _ARTIST_SEPARATOR.split(part)[0]
+        key = " ".join(sorted(set(re.findall(r"[a-z0-9]+", lead)) - {"the"}))
+        if key:
+            keys.append(ARTIST_ALIASES.get(key, key))
+    return keys
+
+
+def split_groups(index: pd.DataFrame) -> pd.Series:
+    """Egyetlen csoportazonosító a `StratifiedGroupKFold`-hoz.
+
+    Az azonos dalok és az azonos előadók dalai egy csoportba kerülnek. A
+    duplikátumok a kizárás előtt is kötnek: így ér össze az előadó két olyan
+    írásmódja, amit a normalizálás nem ismer fel.
+    """
+    ids = list(index["song_id"])
+    by_artist: dict[str, list[str]] = {}
+    for song_id, name in zip(ids, index["artist"]):
+        for key in artist_keys(name):
+            by_artist.setdefault(key, []).append(song_id)
+    by_dup = index.groupby("dup_group")["song_id"].apply(list)
+    roots = _connect(ids, [*by_artist.values(), *by_dup])
+    labels = {root: i for i, root in enumerate(dict.fromkeys(roots.values()))}
+    return pd.Series([labels[roots[i]] for i in ids], index=index.index, name="group")
+
+
+def excluded_songs(index: pd.DataFrame) -> pd.Series:
+    """A kísérletekből kimaradó dalok: song_id → ok.
+
+    Ütköző címkénél a csoport minden tagja kimarad, mert nem tudjuk, melyik
+    címke a jó. Azonos címkénél a több modalitású, egyenlőségnél a kisebb
+    sorszámú példány marad.
+    """
+    reasons = {}
+    modalities = index[[f"has_{m}" for m in config.MODALITIES]].sum(axis=1)
+    ranked = index.assign(_n=modalities).sort_values(["_n", "song_id"], ascending=[False, True])
+    for _, group in ranked.groupby("dup_group", sort=False):
+        if len(group) == 1:
+            continue
+        if group["label_conflict"].any():
+            reasons.update(dict.fromkeys(group["song_id"], "ütköző címke"))
+        else:
+            reasons.update(dict.fromkeys(group["song_id"].iloc[1:], "duplikátum"))
+    return pd.Series(reasons, name="reason", dtype=object).sort_index()
+
+
+def make_splits(index: pd.DataFrame, seed: int = config.SEED) -> pd.DataFrame:
+    """Rögzített foldok. A rétegzés klaszter + has_midi szerint történik, mert a
+    MIDI-ág csak a kevés MIDI-s dalon mérhető. A kizárt dalok nem szerepelnek."""
+    from sklearn.model_selection import StratifiedGroupKFold
+
+    kept = index.assign(group=split_groups(index))
+    kept = kept[~kept["song_id"].isin(excluded_songs(index).index)].reset_index(drop=True)
+    strata = kept["cluster"].astype(str) + "_" + kept["has_midi"].astype(str)
+    folds = StratifiedGroupKFold(n_splits=config.N_FOLDS, shuffle=True, random_state=seed)
+    kept["fold"] = -1
+    for fold, (_, test) in enumerate(folds.split(kept, strata, kept["group"])):
+        kept.loc[test, "fold"] = fold
+    columns = ["song_id", "fold", "group", "cluster"] + [f"has_{m}" for m in config.MODALITIES]
+    return kept[columns]
+
+
 def load_index() -> pd.DataFrame:
     return pd.read_csv(config.INDEX_CSV, dtype={"song_id": str})
+
+
+def load_splits() -> pd.DataFrame:
+    return pd.read_csv(config.SPLITS_CSV, dtype={"song_id": str})
