@@ -9,6 +9,7 @@ egyértelműen megadja a klasztert és az alkategóriát
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import unicodedata
 import warnings
@@ -312,3 +313,12 @@ def load_index() -> pd.DataFrame:
 
 def load_splits() -> pd.DataFrame:
     return pd.read_csv(config.SPLITS_CSV, dtype={"song_id": str})
+
+
+def load_features(modality: str) -> pd.DataFrame:
+    """Egy modalitás jellemzői a kísérletekben részt vevő dalokra, az F4-ben
+    eldobott oszlopok nélkül."""
+    dropped = json.loads(config.DROPPED_FEATURES_JSON.read_text(encoding="utf-8"))
+    frame = pd.read_parquet(config.FEATURE_FILES[modality]).set_index("song_id")
+    kept = frame[frame.index.isin(load_splits()["song_id"])]
+    return kept.drop(columns=dropped.get(modality, [])).sort_index()

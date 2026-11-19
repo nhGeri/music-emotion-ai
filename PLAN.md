@@ -177,19 +177,26 @@ Minden fázis végén: **kimenet** (amit le kell tenni) és **kész, ha** (ellen
 - **Kimenet:** bemutatható EDA notebook + ábrák (`reports/figures`), [reports/evaluation_protocol.md](reports/evaluation_protocol.md) (`scripts/make_splits.py`). **Kész, ha:** a splitek fixek és minden későbbi kísérlet ezeket használja. ✅ (`tests/test_data.py`)
 
 ### F6 – Klasszikus baseline-ok (5–6. hét)
-- [ ] `scripts/train.py --modality audio|lyrics|midi --model ...`
-- [ ] Modellek a Modellkészlet táblázat szerint: logisztikus regresszió, kNN, SVM (Gauss kernel), Random Forest, XGBoost – mind sklearn `Pipeline`-ban, hiperparaméter-keresés csak a train foldon belül
-- [ ] Minden futás eredménye → `reports/results.csv` (modalitás, modell, fold, metrikák)
-- **Kész, ha:** van egy táblázat: modalitásonként a legjobb baseline macro-F1 ± szórás.
+- [x] `scripts/train.py --modality audio|lyrics|midi --model ...`, a modellek a `src/mer/models/classical.py`, a mérés a `src/mer/evaluate.py` fájlban
+- [x] Modellek a Modellkészlet táblázat szerint: logisztikus regresszió, kNN, SVM (Gauss kernel), Random Forest, XGBoost – mind sklearn `Pipeline`-ban, hiperparaméter-keresés csak a train foldon belül, a csoportok megtartásával; viszonyítási alapként vak tippelés
+- [x] Minden futás eredménye → `reports/results.csv` (modalitás, modell, fold, metrikák), a tesztdalok valószínűségei a fúzióhoz → `data/processed/predictions/`
+- [x] Szivárgás-ellenőrzés kevert címkékkel: ROC AUC 0,47–0,54, tehát a véletlen szintje
+- Legjobb macro-F1: audio XGBoost 0,425 ± 0,038; dalszöveg SVM 0,442 ± 0,021; MIDI logisztikus regresszió 0,365 ± 0,085; vak tippelés kb. 0,2. A modellek közti különbségek többsége a szóráson belül van, a statisztikai összevetés az F12 feladata
+- **Kimenet:** [reports/baseline_results.md](reports/baseline_results.md). **Kész, ha:** van egy táblázat: modalitásonként a legjobb baseline macro-F1 ± szórás. ✅ (`tests/test_models.py`)
+
+**Javítási kísérletek (2026-11-08):** PCA, `SelectKBest`, TF-IDF, saját neurális háló (`src/mer/models/mlp.py`, focal loss), a MiniLM finomhangolása (`scripts/finetune_lyrics.py`) és a CNN. Egyik sem javított egy forráson belül a szóráson túl; a fúzió kb. +5 pontot hozott. Összehasonlítás: [reports/improvements.md](reports/improvements.md). **Előtanított hangmodell (2026-11-08, döntés: a gépen már meglévő AST, letöltés nélkül):** `src/mer/features/ast.py`, `scripts/extract_ast.py`; egyedül macro-F1 0,473 (XGBoost), AST + szöveg + MIDI fúzió 0,519, első tipp 53,9%, top-2 77,1%. A tanárral egyeztetni kell, hogy az előtanított hangmodell elfogadott-e; nélküle a legjobb rendszer 0,48–0,50.
+
+**Diagnosztika az F6 után (2026-11-07):** a tanulási görbék nagy varianciát mutatnak (audio SVM: tanító macro-F1 0,89, teszt 0,42), és a teszt eredmény még lassan nő az adat mennyiségével. A PCA, a `SelectKBest` és a TF-IDF nem hozott a szóráson túli javulást, ezért a következő lépés az erősebb, előtanított reprezentáció.
 
 ### F7 – Autoenkóder (opcionális, ha marad idő)
 - [ ] Denoising autoenkóder az audio (és MIDI) feature-vektorokra → latens reprezentáció → klasszifikáló
 - **Kész, ha:** összevetve a nyers feature-ös baseline-nal (`results.csv`-ben).
 
 ### F8 – Konvolúciós háló (7. hét)
-- [ ] 2D CNN a log-Mel spektrogramon (kicsi, 3–4 konv. blokk, BatchNorm, Dropout)
-- [ ] Augmentáció a kis adat miatt: véletlen 10 s-os kivágások tanításkor (csak a klip valódi részéből, a padding nélkül), SpecAugment (idő/frekvencia maszk), kis időeltolás; predikciókor több ablak átlaga
-- **Kész, ha:** CNN eredmény a táblában, tanulási görbék elmentve.
+- [x] 2D CNN a log-Mel spektrogramon (4 konv. blokk, BatchNorm, Dropout) – `src/mer/models/cnn.py`, `scripts/train_cnn.py`; macro-F1 0,396 ± 0,034, a jellemzős audio modellekkel átlagolva 0,444
+- [x] Augmentáció a kis adat miatt: véletlen 10 s-os kivágások tanításkor (csak a klip valódi részéből, a padding nélkül), SpecAugment (idő/frekvencia maszk); predikciókor 5 s-onként léptetett ablakok átlaga; a legjobb epochot a tanító adatból leválasztott validációs csoportokon választjuk
+- [x] Tanulási görbék: [reports/figures/07_cnn_tanulasi_gorbek.png](reports/figures/07_cnn_tanulasi_gorbek.png) – a 40. epochnál még emelkednek, hosszabb tanítás javíthat
+- **Kész, ha:** CNN eredmény a táblában, tanulási görbék elmentve. ✅ (`tests/test_cnn.py`)
 
 ### F9 – Rekurens háló (opcionális, ha marad idő)
 - [ ] GRU/LSTM keretenkénti MFCC-sorozaton
@@ -203,8 +210,8 @@ Minden fázis végén: **kimenet** (amit le kell tenni) és **kész, ha** (ellen
 
 ### F11 – Multimodális fúzió
 - [ ] Korai fúzió: feature-összefűzés → a legjobb klasszikus modell
-- [ ] Késői fúzió: (a) valószínűségek átlaga, (b) validáción optimalizált súlyozott átlag
-- [ ] Hiányzó modalitás kezelése: csak az elérhető modalitások súlyainak újranormalizálása
+- [x] Késői fúzió: (a) valószínűségek átlaga (`src/mer/fusion.py`, `scripts/fuse.py`, [reports/fusion_results.md](reports/fusion_results.md)), audio + szöveg macro-F1 0,482, accuracy 50,6%, top-2 72,9%; (b) a többi fold jóslatain választott súlyozott átlag és stacking – mindkettő kész, egyik sem jobb érdemben az átlagnál
+- [x] Hiányzó modalitás kezelése: az átlag csak a meglévő modalitásokból számol
 - [ ] **Kísérleti mátrix** a közös részhalmazon: A, L, M, A+L, A+M, L+M, A+L+M × (korai, késői)
 - **Kész, ha:** a kísérleti mátrix kitöltve; megválaszolható: *javít-e a multimodalitás, és melyik modalitás mennyit?*
 

@@ -25,10 +25,14 @@ AUDIO_FEATURES = PROCESSED_DIR / "audio_features.parquet"
 MELS_DIR = PROCESSED_DIR / "mels"
 LYRICS_EMBEDDINGS = PROCESSED_DIR / "lyrics_embeddings.parquet"
 MIDI_FEATURES = PROCESSED_DIR / "midi_features.parquet"
+AST_EMBEDDINGS = PROCESSED_DIR / "ast_embeddings.parquet"
+AST_TAGS = PROCESSED_DIR / "ast_tags.parquet"
 FEATURE_ANALYSIS_MD = REPORTS_DIR / "feature_analysis.md"
 DROPPED_FEATURES_JSON = REPORTS_DIR / "dropped_features.json"
 INVENTORY_MD = REPORTS_DIR / "data_inventory.md"
 PROTOCOL_MD = REPORTS_DIR / "evaluation_protocol.md"
+BASELINE_MD = REPORTS_DIR / "baseline_results.md"
+PREDICTIONS_DIR = PROCESSED_DIR / "predictions"
 OWN_LABELS_CSV = OWN_DIR / "labels.csv"
 
 # --- Reprodukálhatóság ---
@@ -49,6 +53,9 @@ MEL_TOP_DB = 80.0
 LYRICS_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
 LYRICS_CHUNK_WORDS = 150  # a modell legfeljebb 256 tokent olvas egyszerre
 
+# --- Előtanított hangmodell (csak a helyi gyorsítótárból) ---
+AST_MODEL = "MIT/ast-finetuned-audioset-10-10-0.4593"
+
 # --- Címkék (MIREX 5 klaszter) ---
 CLUSTERS = {
     1: "Magabiztos, szenvedélyes, lendületes",
@@ -60,3 +67,7 @@ CLUSTERS = {
 N_CLASSES = len(CLUSTERS)
 
 MODALITIES = ("audio", "lyrics", "midi")
+# Jellemzőkészletek: az "ast" is a hangból jön, egy előtanított modellből
+FEATURE_FILES = {
+    "audio": AUDIO_FEATURES, "lyrics": LYRICS_EMBEDDINGS, "midi": MIDI_FEATURES, "ast": AST_EMBEDDINGS,
+}
