@@ -18,8 +18,11 @@ Generálta: `scripts/fuse.py`. A modalitásokon belül a logisztikus regresszió
 | AST + szöveg | 892 | 0.508 ± 0.029 | 0.526 ± 0.026 | 0.771 ± 0.029 | 0.813 ± 0.014 |
 | AST + szöveg + MIDI | 892 | 0.519 ± 0.037 | 0.539 ± 0.034 | 0.771 ± 0.028 | 0.813 ± 0.015 |
 | Minden forrás (AST-vel) | 892 | 0.493 ± 0.049 | 0.516 ± 0.049 | 0.776 ± 0.032 | 0.811 ± 0.012 |
-| Súlyozott (minden forrás) | 892 | 0.510 ± 0.043 | 0.533 ± 0.039 | 0.779 ± 0.026 | 0.815 ± 0.012 |
-| Stacking (minden forrás) | 892 | 0.522 ± 0.039 | 0.534 ± 0.035 | 0.779 ± 0.021 | 0.811 ± 0.011 |
+| Audio + dallam (kézi) | 892 | 0.454 ± 0.063 | 0.467 ± 0.062 | 0.706 ± 0.044 | 0.756 ± 0.019 |
+| Audio + dallam + szöveg + MIDI | 892 | 0.498 ± 0.045 | 0.517 ± 0.041 | 0.747 ± 0.024 | 0.801 ± 0.012 |
+| AST + audio + dallam + szöveg + MIDI | 892 | 0.509 ± 0.034 | 0.530 ± 0.032 | 0.782 ± 0.016 | 0.818 ± 0.012 |
+| Súlyozott (minden forrás) | 892 | 0.506 ± 0.037 | 0.530 ± 0.035 | 0.775 ± 0.017 | 0.815 ± 0.012 |
+| Stacking (minden forrás) | 892 | 0.522 ± 0.046 | 0.534 ± 0.042 | 0.785 ± 0.018 | 0.812 ± 0.010 |
 
 ## Közös 190 dal
 
@@ -37,18 +40,21 @@ Generálta: `scripts/fuse.py`. A modalitásokon belül a logisztikus regresszió
 | AST + szöveg | 190 | 0.437 ± 0.088 | 0.475 ± 0.063 | 0.728 ± 0.098 | 0.793 ± 0.055 |
 | AST + szöveg + MIDI | 190 | 0.501 ± 0.078 | 0.538 ± 0.064 | 0.728 ± 0.091 | 0.790 ± 0.056 |
 | Minden forrás (AST-vel) | 190 | 0.457 ± 0.064 | 0.495 ± 0.055 | 0.727 ± 0.070 | 0.787 ± 0.058 |
-| Súlyozott (minden forrás) | 190 | 0.498 ± 0.080 | 0.532 ± 0.048 | 0.738 ± 0.099 | 0.789 ± 0.058 |
-| Stacking (minden forrás) | 190 | 0.454 ± 0.116 | 0.496 ± 0.086 | 0.733 ± 0.088 | 0.795 ± 0.048 |
+| Audio + dallam (kézi) | 190 | 0.435 ± 0.087 | 0.453 ± 0.080 | 0.695 ± 0.073 | 0.730 ± 0.055 |
+| Audio + dallam + szöveg + MIDI | 190 | 0.503 ± 0.073 | 0.538 ± 0.070 | 0.727 ± 0.102 | 0.779 ± 0.056 |
+| AST + audio + dallam + szöveg + MIDI | 190 | 0.503 ± 0.063 | 0.538 ± 0.049 | 0.717 ± 0.075 | 0.783 ± 0.061 |
+| Súlyozott (minden forrás) | 190 | 0.495 ± 0.079 | 0.532 ± 0.048 | 0.743 ± 0.099 | 0.790 ± 0.058 |
+| Stacking (minden forrás) | 190 | 0.487 ± 0.114 | 0.517 ± 0.087 | 0.733 ± 0.088 | 0.795 ± 0.051 |
 
 ## Választott súlyok
 
 A súlyokat minden foldnál a többi négy fold jóslataiból választjuk (0,1-es lépésekkel), a stacking modell is csak azokból tanul.
 
-- 0. fold: audio 0.4, cnn 0.0, ast 0.1, lyrics 0.3, midi 0.2
-- 1. fold: audio 0.2, cnn 0.0, ast 0.2, lyrics 0.3, midi 0.3
-- 2. fold: audio 0.2, cnn 0.0, ast 0.2, lyrics 0.3, midi 0.3
-- 3. fold: audio 0.2, cnn 0.0, ast 0.2, lyrics 0.3, midi 0.3
-- 4. fold: audio 0.2, cnn 0.0, ast 0.2, lyrics 0.3, midi 0.3
+- 0. fold: audio 0.4, cnn 0.0, ast 0.1, audio_melodic 0.0, lyrics 0.3, midi 0.2
+- 1. fold: audio 0.1, cnn 0.0, ast 0.2, audio_melodic 0.1, lyrics 0.4, midi 0.2
+- 2. fold: audio 0.2, cnn 0.0, ast 0.2, audio_melodic 0.0, lyrics 0.3, midi 0.3
+- 3. fold: audio 0.2, cnn 0.0, ast 0.2, audio_melodic 0.0, lyrics 0.3, midi 0.3
+- 4. fold: audio 0.2, cnn 0.0, ast 0.2, audio_melodic 0.0, lyrics 0.3, midi 0.3
 
 ## Mennyit tudnak egymás hibáiból javítani?
 

@@ -19,6 +19,7 @@ SOURCES = {
     "audio": ("audio", MODELS),
     "cnn": ("audio", ("cnn",)),
     "ast": ("ast", MODELS),
+    "audio_melodic": ("audio_melodic", MODELS),
     "lyrics": ("lyrics", MODELS),
     "midi": ("midi", MODELS),
 }
@@ -35,6 +36,9 @@ SETS = {
     "AST + szöveg": ("ast", "lyrics"),
     "AST + szöveg + MIDI": ("ast", "lyrics", "midi"),
     "Minden forrás (AST-vel)": ("audio", "cnn", "ast", "lyrics", "midi"),
+    "Audio + dallam (kézi)": ("audio_melodic",),
+    "Audio + dallam + szöveg + MIDI": ("audio_melodic", "lyrics", "midi"),
+    "AST + audio + dallam + szöveg + MIDI": ("ast", "audio_melodic", "lyrics", "midi"),
 }
 
 

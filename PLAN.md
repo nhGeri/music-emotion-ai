@@ -184,7 +184,7 @@ Minden fázis végén: **kimenet** (amit le kell tenni) és **kész, ha** (ellen
 - Legjobb macro-F1: audio XGBoost 0,425 ± 0,038; dalszöveg SVM 0,442 ± 0,021; MIDI logisztikus regresszió 0,365 ± 0,085; vak tippelés kb. 0,2. A modellek közti különbségek többsége a szóráson belül van, a statisztikai összevetés az F12 feladata
 - **Kimenet:** [reports/baseline_results.md](reports/baseline_results.md). **Kész, ha:** van egy táblázat: modalitásonként a legjobb baseline macro-F1 ± szórás. ✅ (`tests/test_models.py`)
 
-**Javítási kísérletek (2026-11-08):** PCA, `SelectKBest`, TF-IDF, saját neurális háló (`src/mer/models/mlp.py`, focal loss), a MiniLM finomhangolása (`scripts/finetune_lyrics.py`) és a CNN. Egyik sem javított egy forráson belül a szóráson túl; a fúzió kb. +5 pontot hozott. Összehasonlítás: [reports/improvements.md](reports/improvements.md). **Előtanított hangmodell (2026-11-08, döntés: a gépen már meglévő AST, letöltés nélkül):** `src/mer/features/ast.py`, `scripts/extract_ast.py`; egyedül macro-F1 0,473 (XGBoost), AST + szöveg + MIDI fúzió 0,519, első tipp 53,9%, top-2 77,1%. A tanárral egyeztetni kell, hogy az előtanított hangmodell elfogadott-e; nélküle a legjobb rendszer 0,48–0,50.
+**Javítási kísérletek (2026-11-08):** PCA, `SelectKBest`, TF-IDF, saját neurális háló (`src/mer/models/mlp.py`, focal loss), a MiniLM finomhangolása (`scripts/finetune_lyrics.py`) és a CNN. Egyik sem javított egy forráson belül a szóráson túl; a fúzió kb. +5 pontot hozott. Összehasonlítás: [reports/improvements.md](reports/improvements.md). **Előtanított hangmodell (2026-11-08, döntés: a gépen már meglévő AST, letöltés nélkül):** `src/mer/features/ast.py`, `scripts/extract_ast.py`; egyedül macro-F1 0,473 (XGBoost), AST + szöveg + MIDI fúzió 0,519, első tipp 53,9%, top-2 77,1%. **Tanári döntés (2026-11-19):** az előtanított AST elfogadott, de csak információkinyerésre: jellemzőket adhat, a választ (a klasztert) nem adhatja meg. Ezért csak a belső reprezentációját (embedding) használjuk, a saját modelljeink döntenek; az AST hangulatcímkéi nem kerülnek a modellbe. Az AST külön forrásként szerepel, így az eredmények vele és nélküle is összevethetők (nélküle a legjobb rendszer 0,48–0,50).
 
 **Diagnosztika az F6 után (2026-11-07):** a tanulási görbék nagy varianciát mutatnak (audio SVM: tanító macro-F1 0,89, teszt 0,42), és a teszt eredmény még lassan nő az adat mennyiségével. A PCA, a `SelectKBest` és a TF-IDF nem hozott a szóráson túli javulást, ezért a következő lépés az erősebb, előtanított reprezentáció.
 
@@ -209,22 +209,28 @@ Minden fázis végén: **kimenet** (amit le kell tenni) és **kész, ha** (ellen
 - **Kész, ha:** a 9. heti bemutató diái elkészültek.
 
 ### F11 – Multimodális fúzió
-- [ ] Korai fúzió: feature-összefűzés → a legjobb klasszikus modell
+- [x] Korai fúzió: feature-összefűzés → logisztikus regresszió (`scripts/fusion_matrix.py`); minden kombinációban gyengébb vagy egyenlő a későinél
 - [x] Késői fúzió: (a) valószínűségek átlaga (`src/mer/fusion.py`, `scripts/fuse.py`, [reports/fusion_results.md](reports/fusion_results.md)), audio + szöveg macro-F1 0,482, accuracy 50,6%, top-2 72,9%; (b) a többi fold jóslatain választott súlyozott átlag és stacking – mindkettő kész, egyik sem jobb érdemben az átlagnál
 - [x] Hiányzó modalitás kezelése: az átlag csak a meglévő modalitásokból számol
-- [ ] **Kísérleti mátrix** a közös részhalmazon: A, L, M, A+L, A+M, L+M, A+L+M × (korai, késői)
-- **Kész, ha:** a kísérleti mátrix kitöltve; megválaszolható: *javít-e a multimodalitás, és melyik modalitás mennyit?*
+- [x] **Kísérleti mátrix** a közös 190 dalon: A, L, M, A+L, A+M, L+M, A+L+M × (korai, késői), kézi és AST audióval is → [reports/fusion_matrix.md](reports/fusion_matrix.md)
+- **Válasz a kérdésre** (kézi audióval, logreg, macro-F1 a közös 190 dalon):
+  - *Javít-e a multimodalitás?* Igen: a legjobb egyedi forrás 0,405 (szöveg), A + L + M késői fúzióval 0,485, AST-vel és 4 modellel 0,501. A szórás 190 dalon nagy (0,02–0,15), de a javulás iránya minden kombinációban ugyanaz.
+  - *Melyik modalitás mennyit?* A szöveg hozzáadása a hanghoz a legtöbb: A → A + L +0,087. A MIDI hozzáadása A + L-hez +0,015, ez a szóráson belül van; a MIDI egyedül 0,371, de kevés dalhoz van.
+  - *Korai vagy késői?* Késői: az A + M korai fúzió 0,354, a késői 0,429. A korai fúzió csak azokon a dalokon tanulhat, amelyekhez minden forrás megvan (A + M esetén 193), és a források dimenziószáma nagyon eltér (pl. 140 + 39), míg a késői minden forrást a saját összes dalán tanítja.
+- **Kész, ha:** a kísérleti mátrix kitöltve; megválaszolható: *javít-e a multimodalitás, és melyik modalitás mennyit?* ✅
 
 ### F12 – Teljesítményanalízis és modellválasztás
-- [ ] Összefoglaló táblázat és oszlopdiagram (macro-F1 ± szórás) az összes modellre
-- [ ] Konfúziós mátrixok – mely klaszterek keverednek (várhatóan 1↔5 és 2↔4)
-- [ ] Statisztikai összevetés a top modellek között (pl. páros t-teszt / Wilcoxon a foldokon)
-- [ ] Hibaelemzés: rosszul osztályozott dalok meghallgatása; jellemző-fontosság (Random Forest, XGBoost)
-- [ ] Top-2 pontosság: milyen gyakran van a helyes klaszter az első két tipp között; ebből állítjuk be az app „közel van” határát
-- [ ] Whisper-átirat hatása: a szöveges ág eredménye az eredeti és a klipekből kiírt szövegeken
-- [ ] Gyakorlati szempontok: modellméret, inferencia-idő CPU-n
-- [ ] Összevetés az eredeti 2013-as cikkel
-- **Kimenet:** `notebooks/05_results.ipynb`. **Kész, ha:** indokoltan kiválasztott végleges modellek modalitásonként + fúziós módszer.
+- [x] Összefoglaló táblázat és oszlopdiagram (macro-F1 ± szórás) az összes modellre → `reports/figures/08_modellek_osszevetese.png`
+- [x] Konfúziós mátrixok → `reports/figures/09_konfuzios_matrixok.png`: a K3 a legkönnyebb (recall 81%), a K1 a legnehezebb (38%); K1 ↔ K5 (20% / 18%) és K2 → K4 (18%) keveredik, a K2 és a K4 még gyakrabban csúszik K3 felé
+- [x] Statisztikai összevetés: páros t-próba a foldokon és McNemar-próba a dalokon (Wilcoxon 5 foldon nem érhet el p < 0,05-öt). Az AST + szöveg + MIDI jobb az AST nélküli változatnál (McNemar p = 0,035) és a csak AST-nél (p < 0,001)
+- [x] Hibaelemzés: a legmagabiztosabb tévedések listája; a biztosság jól jelzi a találatot (> 0,5 → 73–75%, < 0,3 → 32%); jellemző-fontosság Random Foresttel → `reports/figures/10_jellemzo_fontossag.png`
+- [x] Top-2 pontosság és az app „közel van” határa: két klaszter, ha az első két valószínűség különbsége < 0,10 (a dalok 42%-a; a helyes klaszter 66,7%-ban köztük van)
+- [ ] Whisper-átirat hatása: az F14-ben, ha a Whisper bekerül az appba
+- [x] Gyakorlati szempontok (CPU): AST 1,8–2,3 s/dal, teljes becslés 2,3–2,8 s/dal; a 12 modell kb. 29 MB + AST 331 MB + MiniLM kb. 90 MB
+- [x] Összevetés az eredeti 2013-as cikkel (a PDF-ből ellenőrizve): eltérő protokoll (20 × 10-fold, előadó-szétválasztás nem említve, jellemzőválasztás ugyanazon a CV-n); dalszövegben jobbak vagyunk (44,2% vs. 33,7%), mindhárom forrással 50,1% vs. a cikk 40,2% (jellemzőválasztás nélkül) / 61,2% (melodikus jellemzőkkel és jellemzőválasztással)
+- [x] Utólagos javítás (2026-11-21): dallam-, hangnem-, ritmus- és dinamikajellemzők (`src/mer/features/melodic.py`, 36 jellemző) a cikk melodikus jellemzői mintájára. A kézi audio jellemzőket szignifikánsan javítja (0,424 → 0,454, McNemar p = 0,04), az AST nélküli rendszert 0,480 → 0,498-ra; az AST-s rendszeren nem javít → [reports/improvements.md](reports/improvements.md)
+- **Döntés:** AST + dalszöveg + MIDI késői fúzió, egyenlő súlyokkal, forrásonként a logisztikus regresszió, SVM, Random Forest és XGBoost átlaga. Tartalék változat AST nélkül: kézi audio + dallam jellemzők + szöveg + MIDI (macro-F1 0,498).
+- **Kimenet:** [notebooks/05_results.ipynb](notebooks/05_results.ipynb). **Kész, ha:** indokoltan kiválasztott végleges modellek modalitásonként + fúziós módszer. ✅
 
 ### F13 – Modell becsomagolás
 - [ ] A végleges modellek újratanítása a teljes adaton

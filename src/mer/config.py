@@ -27,6 +27,7 @@ LYRICS_EMBEDDINGS = PROCESSED_DIR / "lyrics_embeddings.parquet"
 MIDI_FEATURES = PROCESSED_DIR / "midi_features.parquet"
 AST_EMBEDDINGS = PROCESSED_DIR / "ast_embeddings.parquet"
 AST_TAGS = PROCESSED_DIR / "ast_tags.parquet"
+MELODIC_FEATURES = PROCESSED_DIR / "melodic_features.parquet"
 FEATURE_ANALYSIS_MD = REPORTS_DIR / "feature_analysis.md"
 DROPPED_FEATURES_JSON = REPORTS_DIR / "dropped_features.json"
 INVENTORY_MD = REPORTS_DIR / "data_inventory.md"
@@ -68,6 +69,8 @@ N_CLASSES = len(CLUSTERS)
 
 MODALITIES = ("audio", "lyrics", "midi")
 # Jellemzőkészletek: az "ast" is a hangból jön, egy előtanított modellből
+# Több fájlból álló készletnél a jellemzők dalonként összefűződnek
 FEATURE_FILES = {
     "audio": AUDIO_FEATURES, "lyrics": LYRICS_EMBEDDINGS, "midi": MIDI_FEATURES, "ast": AST_EMBEDDINGS,
+    "melodic": MELODIC_FEATURES, "audio_melodic": (AUDIO_FEATURES, MELODIC_FEATURES),
 }

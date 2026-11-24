@@ -20,6 +20,7 @@ from mer.models import classical
 
 NAMES = {
     "audio": "Audio", "lyrics": "Dalszöveg", "midi": "MIDI", "ast": "Audio (előtanított AST)",
+    "melodic": "Dallam, hangnem, ritmus", "audio_melodic": "Audio + dallam, hangnem, ritmus",
     "dummy": "Vak tippelés", "logreg": "Logisztikus regresszió", "knn": "kNN",
     "svm": "SVM", "rf": "Random Forest", "xgb": "XGBoost", "mlp": "Neurális háló (MLP)", "cnn": "CNN (spektrogram)", "finetune": "Finomhangolt MiniLM",
 }

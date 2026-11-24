@@ -57,6 +57,21 @@ Az AST a legerősebb egyedi forrás: a kézi audio jellemzők legjobbjánál (0,
 
 Az AST-vel az előtanított modell nélküli legjobb fúzióhoz (0,482–0,497) képest kb. 3 pont a javulás. A súlyozott fúzió a CNN-nek mind az 5 foldban 0 súlyt adott: az AST mellett a CNN nem ad hozzá új információt.
 
+## Dallam-, hangnem-, ritmus- és dinamikajellemzők (`src/mer/features/melodic.py`)
+
+Az eredeti cikkben a dallamból számolt jellemzők hozták a legtöbbet. 36 új kézi jellemző: dallam (harmonikus összegzéssel becsült hangmagasság-görbe: tartomány, lépések, ugrások, hangsűrűség, vibrato), hangnem (dúr/moll, a hangosztályok aránya az alaphanghoz igazítva), ritmus (perkusszív arány, lüktetés erőssége, tempóstabilitás) és dinamika (hangerő-tartomány, zajosság). Kinyerés: `scripts/extract_melodic.py`, kb. 1,3 s klipenként.
+
+| Jellemzők | Legjobb modell | Macro-F1 | 4 modell átlaga |
+| --- | --- | --- | --- |
+| Csak az új jellemzők | Random Forest | 0,392 ± 0,024 | |
+| Régi audio jellemzők | XGBoost | 0,425 ± 0,038 | 0,424 ± 0,057 |
+| **Régi + új audio jellemzők** | XGBoost | **0,447 ± 0,053** | **0,454 ± 0,063** |
+
+- A kézi audio jellemzők az új csoporttal **szignifikánsan javultak** (4 modell átlaga: +0,030; páros t-próba p = 0,022, McNemar p = 0,040).
+- AST nélküli rendszer (audio + szöveg + MIDI): 0,480 → **0,498**, első tipp 50,6% → 51,7%. Ez a javulás már nem szignifikáns (McNemar p = 0,30).
+- AST-vel nem javít: az AST + szöveg + MIDI 0,519, ha mellé tesszük a kézi audio + dallam jellemzőket is, 0,509. Az AST a dallam információjának nagy részét már tartalmazza.
+- A dallamkövető a teljes keveréken csak közelítés, és a zöngésség-határ megengedő (a keretek kb. 96%-át dallamosnak veszi).
+
 ## Következtetés
 
 - Egyértelmű javulást csak a források összekapcsolása hozott: kb. +5 pont macro-F1-ben, az első tipp 44–46%-ról kb. 51%-ra nőtt.

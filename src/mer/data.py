@@ -319,6 +319,9 @@ def load_features(modality: str) -> pd.DataFrame:
     """Egy modalitás jellemzői a kísérletekben részt vevő dalokra, az F4-ben
     eldobott oszlopok nélkül."""
     dropped = json.loads(config.DROPPED_FEATURES_JSON.read_text(encoding="utf-8"))
-    frame = pd.read_parquet(config.FEATURE_FILES[modality]).set_index("song_id")
+    paths = config.FEATURE_FILES[modality]
+    paths = paths if isinstance(paths, tuple) else (paths,)
+    frame = pd.concat([pd.read_parquet(p).set_index("song_id") for p in paths], axis=1, join="inner")
     kept = frame[frame.index.isin(load_splits()["song_id"])]
-    return kept.drop(columns=dropped.get(modality, [])).sort_index()
+    removed = [c for source in dropped.values() for c in source if c in kept.columns]
+    return kept.drop(columns=removed).sort_index()
