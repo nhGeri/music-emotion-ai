@@ -13,3 +13,4 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["slow: modelleket tölt be, lassabb (kihagyás: -m \"not slow\")"]

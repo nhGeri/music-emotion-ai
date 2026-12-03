@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A nyilvános webalkalmazás címe (Hugging Face Space). A build_apk.ps1 -ServerUrl paramétere átírja. -->
+    <string name="server_url" translatable="false">https://music-emotion-ai-840157489248.europe-west1.run.app</string>
+</resources>

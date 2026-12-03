@@ -25,3 +25,10 @@ kaggle.json
 .vs/
 Thumbs.db
 .DS_Store
+
+# Ideiglenes tesztfájlok a böngészős próbához (szerzői jog: nem kerülnek gitbe)
+app/static/
+
+# Android build kimenet (a build_apk.ps1 újragenerálja)
+mobile/android/build/
+mobile/android/libs/

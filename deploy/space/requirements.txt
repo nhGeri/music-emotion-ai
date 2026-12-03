@@ -1,0 +1,22 @@
+# A Hugging Face Gradio Space ezt telepíti (a gradio-t magától teszi mellé).
+# CPU-s torch; a modellek (joblib) miatt a scikit-learn, xgboost, numpy, joblib verziója rögzített.
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.11.0+cpu
+numpy==2.4.6
+scikit-learn==1.9.1
+xgboost==3.2.0
+joblib==1.6.0
+scipy
+pandas
+pyarrow
+librosa==0.11.0
+soundfile
+audioread
+pretty_midi
+transformers==5.22.1
+sentence-transformers==6.2.0
+faster-whisper==1.2.1
+streamlit==1.66.1
+altair
+requests
+yt-dlp

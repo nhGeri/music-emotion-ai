@@ -1,0 +1,11 @@
+.venv/
+.git/
+data/
+notebooks/
+reports/
+tests/
+mobile/
+app/static/
+**/__pycache__/
+*.pyc
+.claude/

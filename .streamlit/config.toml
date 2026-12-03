@@ -1,0 +1,15 @@
+# Sötét, szerkesztőségi megjelenés lime kiemelőszínnel (a felhasználó mintája alapján)
+[theme]
+base = "dark"
+primaryColor = "#d4ff3a"
+backgroundColor = "#0b0b0c"
+secondaryBackgroundColor = "#151518"
+textColor = "#efeee8"
+font = "sans serif"
+borderColor = "#232327"
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false

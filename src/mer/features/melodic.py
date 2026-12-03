@@ -172,5 +172,13 @@ def _rhythm_dynamics(y: np.ndarray, y_harmonic: np.ndarray, y_percussive: np.nda
 
 def extract(y: np.ndarray, sr: int = config.SAMPLE_RATE) -> dict[str, float]:
     """Egy betöltött klip (mono, a `audio.load_audio` kimenete) jellemzői."""
+    return extract_with_key(y, sr)[0]
+
+
+def extract_with_key(y: np.ndarray, sr: int = config.SAMPLE_RATE) -> tuple[dict[str, float], tuple[int, bool]]:
+    """A jellemzők és a becsült hangnem (alaphang 0–11, dúr-e) – az app a hangnem nevét is kiírja."""
     y_harmonic, y_percussive = librosa.effects.hpss(y)
-    return _melody(y_harmonic, sr) | _tonality(y_harmonic, sr) | _rhythm_dynamics(y, y_harmonic, y_percussive, sr)
+    chroma = librosa.feature.chroma_stft(y=y_harmonic, sr=sr, n_fft=config.N_FFT, hop_length=config.HOP_LENGTH)
+    tonic, is_major, _ = estimate_key(chroma.sum(axis=1) / max(chroma.sum(), 1e-9))
+    features = _melody(y_harmonic, sr) | _tonality(y_harmonic, sr) | _rhythm_dynamics(y, y_harmonic, y_percussive, sr)
+    return features, (int(tonic), bool(is_major))

@@ -229,32 +229,51 @@ Minden fázis végén: **kimenet** (amit le kell tenni) és **kész, ha** (ellen
 - [x] Gyakorlati szempontok (CPU): AST 1,8–2,3 s/dal, teljes becslés 2,3–2,8 s/dal; a 12 modell kb. 29 MB + AST 331 MB + MiniLM kb. 90 MB
 - [x] Összevetés az eredeti 2013-as cikkel (a PDF-ből ellenőrizve): eltérő protokoll (20 × 10-fold, előadó-szétválasztás nem említve, jellemzőválasztás ugyanazon a CV-n); dalszövegben jobbak vagyunk (44,2% vs. 33,7%), mindhárom forrással 50,1% vs. a cikk 40,2% (jellemzőválasztás nélkül) / 61,2% (melodikus jellemzőkkel és jellemzőválasztással)
 - [x] Utólagos javítás (2026-11-21): dallam-, hangnem-, ritmus- és dinamikajellemzők (`src/mer/features/melodic.py`, 36 jellemző) a cikk melodikus jellemzői mintájára. A kézi audio jellemzőket szignifikánsan javítja (0,424 → 0,454, McNemar p = 0,04), az AST nélküli rendszert 0,480 → 0,498-ra; az AST-s rendszeren nem javít → [reports/improvements.md](reports/improvements.md)
+- [x] Regularizáció és túltanulás (2026-12-01, `scripts/validation_curves.py` → `reports/figures/11_regularizacio.png`): erősebb regularizációval a tanító és a teszt eredmény közelebb kerül, de a teszt eredmény nem nő; a belső beállítás-keresés már a teszt görbe csúcsa közelében választ. A tanító–teszt különbséget a kevés adat okozza, nem a rossz beállítás.
+- [x] „Legjobbak összeválogatva” (AST-XGBoost + szöveg-SVM + MIDI-logreg): 0,505, rosszabb a 4 modell átlagánál (0,519), mert az egyedi győztesek kiválasztása a mérési zajra is illeszkedik. Modelltípusonkénti rendszerek (mindhárom forrásra ugyanaz a modell): SVM 0,529 (54,6%), Random Forest 0,506, XGBoost 0,494, logreg 0,490, MLP 0,489, kNN 0,463; az SVM és a 4 modell átlaga közti különbség nem szignifikáns (McNemar p = 0,60).
 - **Döntés:** AST + dalszöveg + MIDI késői fúzió, egyenlő súlyokkal, forrásonként a logisztikus regresszió, SVM, Random Forest és XGBoost átlaga. Tartalék változat AST nélkül: kézi audio + dallam jellemzők + szöveg + MIDI (macro-F1 0,498).
 - **Kimenet:** [notebooks/05_results.ipynb](notebooks/05_results.ipynb). **Kész, ha:** indokoltan kiválasztott végleges modellek modalitásonként + fúziós módszer. ✅
 
 ### F13 – Modell becsomagolás
-- [ ] A végleges modellek újratanítása a teljes adaton
-- [ ] sklearn pipeline-ok → `joblib`; PyTorch CNN → `ONNX` (onnxruntime-mal futtatva)
-- [ ] `models/meta.json`: klaszternevek, feature-verzió, mintavételi frekvencia, fúziós súlyok, metrikák
-- [ ] Teszt: az ONNX kimenete megegyezik a PyTorch kimenetével (tolerancián belül); a `Predictor` mintafájlokra helyes formátumú választ ad
-- **Kész, ha:** `python -m mer.inference song.mp3` torch nélkül (csak onnxruntime-mal) is predikciót ad az audio ágon.
+- [x] A végleges modellek újratanítása a teljes adaton (892 dal): AST, dalszöveg, MIDI forrásonként logreg, SVM, Random Forest, XGBoost, kNN, MLP – így az appban a modelltípus is választható; alkategória-SVM-ek a jellemző szavakhoz
+- [x] sklearn pipeline-ok → `joblib`; a CNN nem kerül be (az AST mellett 0 súlyt kapott)
+- [x] `models/meta.json`: klaszter- és alkategórianevek, feature-verzió, mintavételi frekvencia, a „közel van” határ (0,10), metrikák
+- [x] Közös `Predictor` (`src/mer/inference.py`): hangfájl → (Whisper-átirat) → jellemzők → modellek → fúzió → eredmény
+- [x] Ajánló: a 892 dal valószínűség-vektora és AST-jellemzője, címmel és előadóval (hang nélkül, szerzői jog)
+- [x] Teszt: a `Predictor` mintafájlokra helyes formátumú választ ad
+- **Kész, ha:** `python -m mer.inference song.mp3` eredményt ad. ✅ (`scripts/export_models.py`, `tests/test_inference.py`)
 
 ### F14 – Webalkalmazás (10–11. hét)
-- [ ] Streamlit app: audio feltöltés (mp3/wav) **vagy mikrofonos felvétel**, opcionális dalszöveg beillesztés, opcionális MIDI feltöltés
-- [ ] Dalszöveg forrása: a megadott szöveg az elsődleges; ha nincs, a Whisper kiírja a dalból, és a felhasználó javíthatja; ha nincs érthető ének, a szöveges ág kimarad (a hangszeres részeken kitalált szöveget szűrni kell)
-- [ ] Eredmény: előrejelzett klaszter + leírás, valószínűségi oszlopdiagram, modalitásonkénti hozzájárulás, spektrogram megjelenítése
-- [ ] Két klaszter kijelzése: ha a második valószínűség közel van az elsőhöz, mindkettő megjelenik, a domináns elöl (a határ az F12-ből jön)
-- [ ] Hosszabb dal esetén: 30 s-os ablakokra bontás, átlagolás (opcionálisan érzelem az idő függvényében)
-- [ ] Visszajelzés gomb („Egyetértesz?”) – a bemutatón mások próbálgatásaiból új címkézett adat gyűlik
-- [ ] Mobilon is használható elrendezés (a mobilapp-követelményt reszponzív webappal fedjük le)
-- **Kész, ha:** egy ismeretlen dalra az app Whisper nélkül 5 mp-en belül eredményt ad; a Whisperrel mért időt külön rögzítjük.
+- [x] Streamlit app: hangfeltöltés (mp3/wav) vagy mikrofonos felvétel; opcionális MIDI-feltöltés
+- [x] **Két gomb:** *Gyors elemzés* – az első 30 s; *Teljes elemzés* – a teljes dal 10 s-os ablakokban, átlagolva, és a hangulat változása a dal során
+- [x] Dalszöveg: a Whisper írja ki a dalból (`src/mer/features/transcribe.py`, faster-whisper small); nem angol dalnál angolra fordít; ha nincs érthető ének, a szöveges ág kimarad; a felhasználó javíthatja vagy beillesztheti a szöveget
+- [x] Eredmény: mindig a két legvalószínűbb klaszter a jelzőivel („Magabiztos + Vidám”); ha az első 0,10-nél jobban vezet, ezt jelzi; valószínűségi oszlopdiagram; mit mondott a hang és a szöveg; a 4 legjellemzőbb alkategória-jelző leírásként
+- [x] Modellválasztó: alapból „mind együtt” (4 modell átlaga), de választható csak SVM, csak logreg, csak kNN stb.
+- [x] Ajánló: „Hasonló hangulatú dalok” az adatbázisból (12. heti tananyag: ajánlórendszerek)
+- [x] Visszajelzés gomb („Egyetértesz?”) – a bemutatón mások próbálgatásaiból új címkézett adat gyűlik
+- [x] Mobilon is használható elrendezés; a telefonon „Hozzáadás a kezdőképernyőhöz” appként indítja
+- [x] Intenzitásgörbék (hangerő a dal saját szintjéhez mérve, kitörések, fényesség), hangulattérkép (a 892 dal a hangulatuk szerint, PCA), a hangulat változása a dal során (teljes elemzés)
+- [x] Első változat localhoston: `streamlit run app/streamlit_app.py` – gyors elemzés kb. 3 s ezen a gépen (GPU)
+- [x] Végleges dizájn a felhasználó mintája alapján (2026-12-01): sötét, lime kiemelés; három képernyő (feltöltés → folyamat százalékkal és lépésekkel → eredmény); a mód-kártyák egy kattintással indítanak; HU/EN nyelvváltó
+- [x] Gyors elemzés = az első 30 s, csak hangzás; teljes elemzés = a teljes dal + Whisper-átirat (a hosszmérés szerint a szöveg teljes dalnál ér többet)
+- [x] Kiegészítő információk: tempó, hangnem, saját energia- és táncolhatóság-mérőszám (0–100, az adatbázishoz viszonyítva, `src/mer/measures.py`), műfaj és hangszerek az AST címkéiből, dalszöveg-témák és kulcssor a nyelvi modellel, szemléltető hangulattérkép
+- [ ] Saját mércék mérése: kitörések, crescendo stb. jellemzőként – javítanak-e a modellen
+- [ ] Nyilvános futtatás: Hugging Face Spaces (Docker), a felhasználó fiókjával; a licenc (CC BY-NC-SA) és a forrás megnevezése az appban
+- [x] Android app (2026-12-03): WebView-keret a nyilvános címhez (`mobile/android`, építés: `build_apk.ps1 -ServerUrl ...`); hibaoldal internet nélkül, letöltések (Suno .txt), mikrofon; az APK a weboldalról letölthető (az appon belül rejtve). A korábbi változat a gépen futó `localhost:8501`-et nyitotta meg, ezért gép nélkül nem működött.
+- [x] YouTube-link csak az Android appban (2026-12-03): a felhős szervert a YouTube bot-gyanúsnak veszi („Sign in to confirm you're not a bot”), ezért a hangot a telefon tölti le (NewPipeExtractor, `mobile/android/src/.../YoutubeAudio.java`, könyvtárak: `fetch_libs.ps1`), és az app beteszi a feltöltőbe; nem YouTube-linkre piros hibaüzenet. Böngészőben nincs link, csak feltöltés és mikrofon. Android 8+.
+- [x] Hibatűrés (2026-12-03): csend, 2 mp-nél rövidebb hang, a vége utáni kezdés, fordított időtartomány, hibás MIDI, nem hangfájl → piros, érthető üzenet (indítás előtt, vagy az elemzésből visszadobva); teszt: `test_predictor_rejects_unusable_audio_with_clear_messages`
+- [x] Suno Stúdió (2026-12-03): felül számozott „Ezt másold be a Sunóba” blokk (Styles, Exclude styles, csúszkák, Lyrics), alatta a finomhangolás fülekre bontva
+- **Kész, ha:** egy ismeretlen dalra a gyors elemzés eredményt ad, és a webcímen gépen és telefonon is működik; a gyors és a teljes elemzés idejét rögzítjük.
+
+**Whisper-mérés (2026-12-01, `scripts/eval_transcripts.py` → [reports/whisper_results.md](reports/whisper_results.md)):** a 30 s-os klip átirata kevés (kb. 20–50 szó). A szöveges ág az eredeti teljes dalszöveggel 0,403, a klip átiratával 0,308 macro-F1; az appnak megfelelő AST + átirat 49,4% első tipp, a csak AST 48,2%, az AST + eredeti dalszöveg 52,0%. A Whisper a dalszöveges dalok 22%-ában nem talált szöveget. A teljes dal átirata valószínűleg jobb, de az adatbázisban nincs teljes dal, ezért ezt csak becsülni tudjuk. **Hosszmérés** (`scripts/length_effect.py` → [reports/length_effect.md](reports/length_effect.md), `reports/figures/12_hossz_hatasa.png`): a dalszövegnél a hossz sokat számít (25 szó 0,321 → 200 szó 0,424, utána nem nő tovább), a hangnál kevésbé (AST 10 s 0,450 → 30 s 0,473, még enyhén nő). Ezért a teljes elemzés főleg a szöveg miatt éri meg: egy teljes dal átirata kb. 200–400 szó.
 
 ### F15 – Docker (13. hét)
-- [ ] `Dockerfile` (python:3.11-slim + ffmpeg + libsndfile), CPU-s függőségek, a szöveges embedding modell és a Whisper modell letöltése build időben
-- [ ] `docker-compose.yml`, a dataset **nem** kerül az image-be (csak a modellek)
-- **Kész, ha:** `docker compose up` után a `localhost:8501` működik egy tiszta gépen.
+- [x] `Dockerfile` (python:3.11-slim + ffmpeg), CPU-s függőségek; a modellek (AST, MiniLM, Whisper small, saját modellek) az image-be kerülnek, a dataset **nem** – helyben tesztelve (2 CPU): teljes elemzés Whisperrel 15–35 s; közzététel: Google Cloud Run (`scripts/deploy_cloudrun.ps1 -Project ...`, ingyenes keret, max. 1 példány, 2 vCPU / 4 GB; törlés: `scripts/delete_cloudrun.ps1`). A Hugging Face Spaces 2026 decemberében ingyen már csak statikus oldalt futtat (Gradio és Docker: PRO), ezért nem ott fut.
+- [ ] Ugyanez az image fut a Hugging Face Spaces-en és helyben (`docker compose up`)
+- **Kész, ha:** egy tiszta gépen és a Spaces-en is működik.
 
 ### F16 – Valós eszközön tesztelés (12–13. hét)
+- [x] Android emulátoron (Android 15) tesztelve: app betöltése, nem YouTube-link → piros hiba, YouTube-link → a telefon letölti → teljes elemzés a felhőben (3:39-es dal: 153 s)
 - [ ] Futtatás egy másik gépen Dockerből
 - [ ] Elérés telefonról ugyanazon a hálózaton, mikrofonos felvétellel
 - [ ] Opcionális: Raspberry Pi (ARM image, onnxruntime) – inferencia-idő mérése

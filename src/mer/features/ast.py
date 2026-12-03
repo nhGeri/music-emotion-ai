@@ -51,16 +51,24 @@ def load_model(device: str | None = None):
 
 
 @torch.no_grad()
-def analyze(y: np.ndarray, extractor, model) -> tuple[np.ndarray, np.ndarray]:
-    """(embedding 768, címke-valószínűségek 527) az ablakok átlagaként."""
+def analyze_windows(y: np.ndarray, extractor, model) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """(embedding 768, átlagolt címkék 527, ablakonkénti címkék N×527)."""
     device = next(model.parameters()).device
     inputs = extractor(windows(y), sampling_rate=SAMPLE_RATE, return_tensors="pt")
     output = model(inputs["input_values"].to(device), output_hidden_states=True)
     # A [CLS] és a desztillációs token átlaga, ahogy a modell osztályozó feje is látja
     hidden = model.audio_spectrogram_transformer.layernorm(output.hidden_states[-1])
     embedding = ((hidden[:, 0] + hidden[:, 1]) / 2).mean(dim=0)
-    tags = torch.sigmoid(output.logits).mean(dim=0)
-    return embedding.cpu().numpy(), tags.cpu().numpy()
+    window_tags = torch.sigmoid(output.logits)
+    tags = window_tags.mean(dim=0)
+    return embedding.cpu().numpy(), tags.cpu().numpy(), window_tags.cpu().numpy()
+
+
+@torch.no_grad()
+def analyze(y: np.ndarray, extractor, model) -> tuple[np.ndarray, np.ndarray]:
+    """(embedding 768, címke-valószínűségek 527) az ablakok átlagaként."""
+    embedding, tags, _ = analyze_windows(y, extractor, model)
+    return embedding, tags
 
 
 def tag_names(model) -> list[str]:

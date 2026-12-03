@@ -20,6 +20,7 @@ pretty_midi>=0.2.10
 # Szöveg
 nltk>=3.8
 sentence-transformers>=3.0
+faster-whisper>=1.2  # dalszöveg kinyerése a hangból (Whisper)
 
 # Klasszikus ML
 scikit-learn>=1.5
@@ -36,6 +37,8 @@ seaborn>=0.13
 
 # App
 streamlit>=1.40
+requests>=2.31
+yt-dlp>=2026.1.1
 
 # Fejlesztés
 jupyter
