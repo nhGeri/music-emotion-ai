@@ -23,6 +23,8 @@ NAMES = {
     "melodic": "Dallam, hangnem, ritmus", "audio_melodic": "Audio + dallam, hangnem, ritmus",
     "dummy": "Vak tippelés", "logreg": "Logisztikus regresszió", "knn": "kNN",
     "svm": "SVM", "rf": "Random Forest", "xgb": "XGBoost", "mlp": "Neurális háló (MLP)", "cnn": "CNN (spektrogram)", "finetune": "Finomhangolt MiniLM",
+    "lyrics_mpnet": "Dalszöveg (mpnet)",
+    "clap": "Audio (előtanított CLAP)", "mert": "Audio (előtanított MERT)",
 }
 
 

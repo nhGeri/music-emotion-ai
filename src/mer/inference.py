@@ -6,9 +6,10 @@ Gyors elemzés: az első 30 s, csak a hangzás (és a felhasználó által megad
 szöveg, ha van). Teljes elemzés: a teljes dal 30 s-os szakaszokban, a Whisper
 kiírja és angolra fordítja a dalszöveget, és a szöveg is beszámít.
 
-A hangulatról a saját modelljeink döntenek. Az előtanított AST és a Whisper
-csak információt nyer ki (jellemzők, szöveg); a műfaj- és hangszercímkéket
-az AST adja, ezek csak kiegészítő információk.
+A hangulatról a saját modelljeink döntenek. Az előtanított AST és MERT, valamint
+a Whisper csak információt nyer ki (jellemzők, szöveg); a hang ág az AST-n és a
+MERT-en tanult osztályozók átlaga. A műfaj- és hangszercímkéket az AST adja,
+ezek csak kiegészítő információk.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ from mer.features import ast as ast_features
 from mer.features import audio as audio_features
 from mer.features import lyrics as lyrics_features
 from mer.features import melodic, transcribe
+from mer.features import mert as mert_features
 from mer.labels import GENRES, INSTRUMENTS, THEMES, VALENCE, cluster_name, key_name, subcategory_name
 
 SEGMENT_SECONDS = 30.0  # a modellek 30 s-os klipeken tanultak
@@ -135,7 +137,7 @@ def waveform(y: np.ndarray, bars: int = WAVEFORM_BARS) -> np.ndarray:
 
 class _Progress:
     def __init__(self, callback: ProgressCallback | None, full: bool, will_transcribe: bool = True):
-        raw_weights = dict(STAGE_WEIGHTS[full])
+        raw_weights = dict(STAGE_WEIGHTS[full or will_transcribe])
         if not will_transcribe:
             raw_weights.pop("transcribe", None)
         total = sum(raw_weights.values()) or 1.0
@@ -161,7 +163,10 @@ class _Progress:
 
 
 class Predictor:
-    def __init__(self, models_dir: Path = config.MODELS_DIR, device: str | None = None, use_whisper: bool = True):
+    def __init__(
+        self, models_dir: Path = config.MODELS_DIR, device: str | None = None, use_whisper: bool = True,
+        whisper_size: str = transcribe.DEFAULT_MODEL,
+    ):
         os.environ.setdefault("HF_HUB_OFFLINE", "1")
         self.meta = json.loads((models_dir / "meta.json").read_text(encoding="utf-8"))
         self.models = {
@@ -174,16 +179,20 @@ class Predictor:
         self.projection = joblib.load(models_dir / "map.joblib")
         self.device = device
         self.ast = ast_features.load_model(device)
+        # A hang ág forrásai: a meta.json-ban felsoroltak közül az AST és (ha van) a MERT
+        self.audio_sources = [s for s in self.meta.get("audio_sources", ["ast"]) if s in self.meta["sources"]]
+        self.mert = mert_features.load_model(device) if "mert" in self.audio_sources else None
         self.tag_names = ast_features.tag_names(self.ast[1])
         self.encoder = lyrics_features.load_encoder()
         self.theme_vectors = self.encoder.encode([phrase for phrase, _ in THEMES], normalize_embeddings=True)
         self.use_whisper = use_whisper
+        self.whisper_size = whisper_size
         self._whisper = None
 
     @property
     def whisper(self):
         if self._whisper is None:
-            self._whisper = transcribe.load_model(device=self.device)
+            self._whisper = transcribe.load_model(self.whisper_size, device=self.device)
         return self._whisper
 
     # --- forrásonkénti jóslás ----------------------------------------------------
@@ -261,17 +270,23 @@ class Predictor:
         self, audio_path, full: bool = True, model: str = "all",
         lyrics_text: str | None = None, midi_path=None, progress: ProgressCallback | None = None,
         start_at: float = 0.0, end_at: float | None = None, include_suno: bool = False,
+        transcribe_lyrics: bool | None = None,
     ) -> Result:
-        """`start_at`/`end_at`: az elemzett rész másodpercben (legfeljebb `MAX_SECONDS` = 5 perc)."""
+        """`start_at`/`end_at`: az elemzett rész másodpercben (legfeljebb `MAX_SECONDS` = 5 perc).
+        `transcribe_lyrics`: kérjen-e Whisper-átiratot; alapból csak a teljes elemzés kér."""
         timing, start = {}, time.perf_counter()
-        will_transcribe = bool(full and self.use_whisper and not (lyrics_text and lyrics_text.strip()))
+        listen = full if transcribe_lyrics is None else transcribe_lyrics
+        will_transcribe = bool(listen and self.use_whisper and not (lyrics_text and lyrics_text.strip()))
         step = _Progress(progress, full, will_transcribe=will_transcribe)
         models = self.meta["default_models"] if model == "all" else [model]
 
-        # 1. Betöltés: 22 050 Hz a saját mérésekhez, 16 kHz az AST-hez és a Whisperhez
+        # 1. Betöltés: 24 kHz a MERT-hez; ebből 22 050 Hz a saját mérésekhez, 16 kHz az AST-hez és a Whisperhez
         step.update("load")
         start_at, length = analysis_window(start_at, end_at, full)
-        raw, sr = librosa.load(audio_path, sr=config.SAMPLE_RATE, mono=True, offset=start_at, duration=length)
+        load_sr = mert_features.SAMPLE_RATE if self.mert is not None else config.SAMPLE_RATE
+        y24, _ = librosa.load(audio_path, sr=load_sr, mono=True, offset=start_at, duration=length)
+        raw = librosa.resample(y24, orig_sr=load_sr, target_sr=config.SAMPLE_RATE) if load_sr != config.SAMPLE_RATE else y24
+        sr = config.SAMPLE_RATE
         if len(raw) < MIN_AUDIO_SECONDS * sr:
             total = librosa.get_duration(path=audio_path)
             if start_at > 0 and total - start_at < MIN_AUDIO_SECONDS:
@@ -285,30 +300,38 @@ class Predictor:
                 "A hangban nincs hallható jel (csend). Ellenőrizd, hogy a mikrofon nincs-e lenémítva, "
                 "vagy hogy a fájlban van-e hang."
             )
-        y16 = librosa.resample(raw, orig_sr=sr, target_sr=transcribe.SAMPLE_RATE)
+        y16 = librosa.resample(y24, orig_sr=load_sr, target_sr=transcribe.SAMPLE_RATE)
         segment = int(SEGMENT_SECONDS * transcribe.SAMPLE_RATE)
         if full:
             starts = range(0, max(len(y16) - int(MIN_SEGMENT_SECONDS * transcribe.SAMPLE_RATE), 1), segment)
             parts = [y16[s:s + segment] for s in starts]
+            seconds = [s / transcribe.SAMPLE_RATE for s in starts]
             middle = max(0, len(raw) // 2 - int(SEGMENT_SECONDS * sr) // 2)
             excerpt = raw[middle:middle + int(SEGMENT_SECONDS * sr)]
         else:
             parts = [y16[:segment]]
+            seconds = [0.0]
             excerpt = raw[: int(SEGMENT_SECONDS * sr)]
         analysed = y16 if full else parts[0]
         timing["load"] = time.perf_counter() - start
         step.finish("load")
 
-        # 2. Hangzás: AST-jellemzők szakaszonként, és a saját mérőszámok
+        # 2. Hangzás: AST- (és MERT-) jellemzők szakaszonként, és a saját mérőszámok.
+        # Szakaszonként a hang ág: az AST-n és a MERT-en tanult osztályozók átlaga.
         t = time.perf_counter()
         ast_vectors, ast_tags, ast_window_tags, segment_proba = [], [], [], []
-        for i, part in enumerate(parts):
+        for i, (part, offset) in enumerate(zip(parts, seconds)):
             step.update("audio", i / (len(parts) + 1))
             vector, tags, w_tags = ast_features.analyze_windows(part, *self.ast)
             ast_vectors.append(vector)
             ast_tags.append(tags)
             ast_window_tags.append(w_tags)
-            segment_proba.append(self._source_proba("ast", vector, models))
+            branch = [self._source_proba("ast", vector, models)]
+            if self.mert is not None:
+                first = int(offset * mert_features.SAMPLE_RATE)
+                piece = y24[first:first + int(SEGMENT_SECONDS * mert_features.SAMPLE_RATE)]
+                branch.append(self._source_proba("mert", self.mert.embedding(piece), models))
+            segment_proba.append(np.mean(branch, axis=0))
         step.update("audio", len(parts) / (len(parts) + 1))
         excerpt = librosa.util.normalize(excerpt)
         hand, _ = audio_features.analyze(excerpt)
@@ -328,7 +351,7 @@ class Predictor:
         transcript, text, lines, lyrics_source = None, "", [], "none"
         if lyrics_text and lyrics_text.strip():
             text, lines, lyrics_source = lyrics_text, lyrics_text.splitlines(), "user"
-        elif full and self.use_whisper:
+        elif will_transcribe:
             t = time.perf_counter()
             step.update("transcribe")
             transcript = transcribe.transcribe(analysed, self.whisper)
@@ -337,7 +360,7 @@ class Predictor:
             timing["transcribe"] = time.perf_counter() - t
             step.finish("transcribe")
         themes, key_line = [], None
-        if full:
+        if "lyrics" in step.weights:
             step.update("lyrics")
         if text:
             embedding = self._lyrics_embedding(text)
@@ -345,7 +368,7 @@ class Predictor:
             by_source["lyrics"] = pd.Series(self._source_proba("lyrics", vectors["lyrics"], models), index=CLUSTERS)
             themes = self._themes(embedding)
             key_line = self._key_line(re.split(r"(?<=[.!?])\s+|\n", " \n".join(lines)), embedding)
-        if full:
+        if "lyrics" in step.weights:
             step.finish("lyrics")
 
         midi_values = None

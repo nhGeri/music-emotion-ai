@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 SAMPLE_RATE = 16_000
-DEFAULT_MODEL = "small"
+DEFAULT_MODEL = "base"  # az appban; a small mérhetően nem pontosabb (reports/whisper_size.md), de lassabb
 MIN_WORDS = 8  # ennél kevesebb felismert szó: hangszeres dalnak tekintjük
 MAX_NO_SPEECH = 0.6  # a Whisper szerint ennél valószínűbb, hogy nincs benne beszéd
 # A zene mellett a nyelvfelismerés gyakran bizonytalan (pl. angol dalt walesinek vesz);

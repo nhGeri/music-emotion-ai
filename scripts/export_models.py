@@ -1,6 +1,6 @@
 """F13: a végleges modellek tanítása mind a 892 dalon és mentése az apphoz.
 
-Forrásonként (AST, dalszöveg, MIDI) hat modelltípus, a keresztvalidációban
+Forrásonként (AST, MERT, dalszöveg, MIDI) hat modelltípus, a keresztvalidációban
 leggyakrabban választott beállításokkal; az alkategória-SVM-ek a jellemző
 szavakhoz; és az ajánlóhoz, illetve a hangulattérképhez szükséges referencia.
 
@@ -13,7 +13,7 @@ Kimenet (a models/ mappa nem kerül gitbe, kivéve a meta.json-t):
     models/measures.parquet   – az energia és a táncolhatóság viszonyítási alapja
     models/meta.json
 
-Futtatás (a scripts/train.py --modality ast/lyrics/midi után):
+Futtatás (a scripts/train.py --modality ast/mert/lyrics/midi után):
     python scripts/export_models.py
 """
 
@@ -27,10 +27,12 @@ import pandas as pd
 from sklearn.decomposition import PCA
 
 from mer import config, data, evaluate, fusion, measures
+from mer.features import transcribe
 from mer.labels import CLUSTER_NAMES, SUBCATEGORIES
 from mer.models import classical
 
-SOURCES = ("ast", "lyrics", "midi")
+SOURCES = ("ast", "mert", "lyrics", "midi")
+AUDIO_SOURCES = ("ast", "mert")  # a hang ág: ezek átlaga (reports/music_embeddings.md)
 MODELS = ("logreg", "svm", "rf", "xgb", "knn", "mlp")
 DEFAULT_MODELS = ("logreg", "svm", "rf", "xgb")
 SUBCAT_SOURCES = ("ast", "lyrics")
@@ -69,7 +71,8 @@ def main() -> None:
         frames = [pd.read_parquet(config.PREDICTIONS_DIR / f"{source}_{m}.parquet")[evaluate.PROBA_COLUMNS] for m in DEFAULT_MODELS]
         return fusion.late_fusion(frames)
 
-    final = fusion.late_fusion([oof(s) for s in SOURCES]).loc[splits.index]
+    audio = fusion.late_fusion([oof(s) for s in AUDIO_SOURCES])
+    final = fusion.late_fusion([audio, *(oof(s) for s in SOURCES if s not in AUDIO_SOURCES)]).loc[splits.index]
     projection = PCA(n_components=2, random_state=config.SEED).fit(final.to_numpy())
     coords = projection.transform(final.to_numpy())
     reference = pd.DataFrame({
@@ -88,15 +91,17 @@ def main() -> None:
         "clusters": {str(k): v for k, v in CLUSTER_NAMES.items()},
         "subcategories": SUBCATEGORIES,
         "sources": list(SOURCES),
+        "audio_sources": list(AUDIO_SOURCES),
         "models": list(MODELS),
         "default_models": list(DEFAULT_MODELS),
         "feature_columns": columns,
         "close_margin": CLOSE_MARGIN,
         "ast_model": config.AST_MODEL,
+        "mert_model": config.MERT_MODEL,
         "lyrics_model": config.LYRICS_MODEL,
-        "whisper_model": "small",
+        "whisper_model": transcribe.DEFAULT_MODEL,
         "cv_scores": scores,
-        "final_system_cv": {"macro_f1": 0.519, "first_guess": 0.539, "top2": 0.771},
+        "final_system_cv": {"macro_f1": 0.547, "first_guess": 0.567, "top2": 0.778},
         "license": "A modellek a MIREX-like Mood Dataset (Panda et al., 2013, CC BY-NC-SA 4.0) alapján készültek; csak nem kereskedelmi célra.",
     }
     (config.MODELS_DIR / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")

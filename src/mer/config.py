@@ -24,6 +24,10 @@ RESULTS_CSV = REPORTS_DIR / "results.csv"
 AUDIO_FEATURES = PROCESSED_DIR / "audio_features.parquet"
 MELS_DIR = PROCESSED_DIR / "mels"
 LYRICS_EMBEDDINGS = PROCESSED_DIR / "lyrics_embeddings.parquet"
+LYRICS_MPNET_EMBEDDINGS = PROCESSED_DIR / "lyrics_mpnet_embeddings.parquet"  # összehasonlító kísérlet
+CLAP_EMBEDDINGS = PROCESSED_DIR / "clap_embeddings.parquet"  # zenei alapmodellek (összehasonlítás)
+CLAP_ZEROSHOT = PROCESSED_DIR / "clap_zeroshot.parquet"
+MERT_EMBEDDINGS = PROCESSED_DIR / "mert_embeddings.parquet"
 MIDI_FEATURES = PROCESSED_DIR / "midi_features.parquet"
 AST_EMBEDDINGS = PROCESSED_DIR / "ast_embeddings.parquet"
 AST_TAGS = PROCESSED_DIR / "ast_tags.parquet"
@@ -54,10 +58,12 @@ MEL_TOP_DB = 80.0
 
 # --- Dalszöveg ---
 LYRICS_MODEL = "sentence-transformers/all-MiniLM-L6-v2"
+LYRICS_MPNET_MODEL = "sentence-transformers/all-mpnet-base-v2"  # nagyobb (768 dim.), összehasonlításhoz
 LYRICS_CHUNK_WORDS = 150  # a modell legfeljebb 256 tokent olvas egyszerre
 
 # --- Előtanított hangmodell (csak a helyi gyorsítótárból) ---
 AST_MODEL = "MIT/ast-finetuned-audioset-10-10-0.4593"
+MERT_MODEL = "m-a-p/MERT-v1-95M"  # zenei alapmodell, az AST mellett a hang ágon
 
 # --- Címkék (MIREX 5 klaszter) ---
 CLUSTERS = {
@@ -75,4 +81,6 @@ MODALITIES = ("audio", "lyrics", "midi")
 FEATURE_FILES = {
     "audio": AUDIO_FEATURES, "lyrics": LYRICS_EMBEDDINGS, "midi": MIDI_FEATURES, "ast": AST_EMBEDDINGS,
     "melodic": MELODIC_FEATURES, "audio_melodic": (AUDIO_FEATURES, MELODIC_FEATURES),
+    "lyrics_mpnet": LYRICS_MPNET_EMBEDDINGS,
+    "clap": CLAP_EMBEDDINGS, "mert": MERT_EMBEDDINGS,
 }

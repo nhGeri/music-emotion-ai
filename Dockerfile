@@ -22,14 +22,15 @@ COPY --chown=user requirements-app.txt .
 RUN pip install --no-cache-dir --user torch==2.11.0 --index-url https://download.pytorch.org/whl/cpu \
     && pip install --no-cache-dir --user -r requirements-app.txt
 
-# Előtanított modellek letöltése építéskor (AST, MiniLM, Whisper small); futáskor offline töltődnek.
+# Előtanított modellek letöltése építéskor (AST, MERT, MiniLM, Whisper base); futáskor offline töltődnek.
 # Csak a safetensors súlyok kellenek: az ONNX/OpenVINO/TF változatok és a dupla .bin nem.
+# A MERT-nek csak .bin súlya van (és saját modellkódja), ezért azt külön töltjük le.
 COPY --chown=user src/mer/config.py src/mer/config.py
 RUN python -c "\
 from huggingface_hub import snapshot_download; \
 import importlib.util as u; s = u.spec_from_file_location('c', 'src/mer/config.py'); c = u.module_from_spec(s); s.loader.exec_module(c); \
 skip = ['onnx/*', 'openvino/*', '*.onnx', 'tf_model*', 'flax_model*', 'rust_model*', '*.msgpack', '*.h5', 'pytorch_model.bin']; \
-[snapshot_download(r, ignore_patterns=skip) for r in (c.AST_MODEL, c.LYRICS_MODEL, 'Systran/faster-whisper-small')]"
+[snapshot_download(r, ignore_patterns=skip) for r in (c.AST_MODEL, c.LYRICS_MODEL, 'Systran/faster-whisper-base')]; snapshot_download(c.MERT_MODEL, ignore_patterns=['*.pt'])"
 
 COPY --chown=user src src
 COPY --chown=user app app

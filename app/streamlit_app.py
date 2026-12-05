@@ -15,6 +15,7 @@ import html
 import json
 import sys
 import tempfile
+import threading
 import traceback
 from pathlib import Path
 
@@ -26,7 +27,7 @@ import streamlit.components.v1 as components
 
 from mer import config, suno
 from mer.audio_link import DownloadedAudio, youtube_video_error
-from mer.inference import MAX_SECONDS, MIN_AUDIO_SECONDS, STAGES, Predictor, analysis_window
+from mer.inference import MAX_SECONDS, MIN_AUDIO_SECONDS, SEGMENT_SECONDS, STAGES, Predictor, analysis_window
 from mer.labels import GENRES, INSTRUMENTS, THEMES, cluster_name
 
 APP_DIR = Path(__file__).parent
@@ -63,6 +64,10 @@ TEXTS = {
         "range_bad": "Az időt perc:másodperc alakban add meg, például 1:30.",
         "window_hint": "Elemzett rész: {full}.",
         "window_capped": "A dal hosszabb, ezért az elemzés legfeljebb 5 percet vizsgál.",
+        "depth_quick": "Gyors · 30 mp", "depth_full": "Teljes dal",
+        "depth_help_quick": "Gyors: a dal középső 30 másodperce (vagy a megadott kezdéstől), kb. fél perc alatt.",
+        "depth_help_full": "Teljes dal: az egész dal (legfeljebb 5 perc) szakaszonként, 1–2 perc alatt.",
+        "mode_quick": "gyors elemzés",
         "analyze": "Analizálás", "suno_mode": "Suno prompt",
         "analyze_desc": "Teljes hangzás- és szövegelemzés, hangulatprofil, intenzitás és 3D térkép (tiszta nézet).",
         "suno_desc": "Teljes elemzés + szakaszonkénti mix-DNS, hangszergyűjtés és szerkeszthető Suno v6 / v6.1 prompt.",
@@ -118,7 +123,7 @@ TEXTS = {
         "summary_audio": "{tempo_word} ({bpm} BPM), {key} hangnemű, {energy_word} energiájú hangzás{instr}.",
         "summary_instr": ", főként {items}",
         "summary_lyrics": " A szöveg főbb témái: {themes}.", "summary_close": " A dal a(z) {second} hangulatot is erősen hordozza.",
-        "foot": "A pontossági adatok az adatbázison mért, előadók szerint szétválasztott keresztvalidációból származnak (első tipp 53,9%, első két tipp 77,1%, vak tippelés 20%). Az energia és a táncolhatóság saját mérőszám, az adatbázis dalaihoz viszonyítva. A stílus és a hangszerek az előtanított AST hangmodell becslései; a hangulatról a saját modelljeink döntenek. Adatbázis: MIREX-like Mood Dataset (Panda et al., 2013), CC BY-NC-SA 4.0 – csak nem kereskedelmi célra.",
+        "foot": "A pontossági adatok az adatbázison mért, előadók szerint szétválasztott keresztvalidációból származnak (első tipp 56,7%, első két tipp 77,8%, vak tippelés 20%). Az energia és a táncolhatóság saját mérőszám, az adatbázis dalaihoz viszonyítva. A stílus és a hangszerek az előtanított AST hangmodell becslései. Az AST és a MERT zenei modell csak jellemzőket ad: a hangulatról a saját modelljeink döntenek. Adatbázis: MIREX-like Mood Dataset (Panda et al., 2013), CC BY-NC-SA 4.0 – csak nem kereskedelmi célra.",
         "report_title": "Hangulatelemzés",
         "suno_preview": "Dal Preview · az elemzés összefoglalója",
         "suno_builder": "Finomhangolás (nem kötelező)",
@@ -162,6 +167,10 @@ TEXTS = {
         "range_bad": "Enter times as minutes:seconds, for example 1:30.",
         "window_hint": "Analysed part: {full}.",
         "window_capped": "The song is longer, so the analysis covers up to 5 minutes.",
+        "depth_quick": "Quick · 30 s", "depth_full": "Full song",
+        "depth_help_quick": "Quick: the middle 30 seconds of the song (or from the start you set), in about half a minute.",
+        "depth_help_full": "Full song: the whole song (up to 5 minutes) section by section, in 1–2 minutes.",
+        "mode_quick": "quick analysis",
         "analyze": "Analyze", "suno_mode": "Suno prompt",
         "analyze_desc": "Full audio & lyrics analysis, mood profile, intensity and 3D map (clean view).",
         "suno_desc": "Full analysis + section-by-section mix DNA, instruments & editable Suno v6 / v6.1 prompt.",
@@ -217,7 +226,7 @@ TEXTS = {
         "summary_audio": "{tempo_word} ({bpm} BPM), in {key}, with a {energy_word} sound{instr}.",
         "summary_instr": ", mainly {items}",
         "summary_lyrics": " The main themes of the lyrics: {themes}.", "summary_close": " The song also strongly carries a {second} mood.",
-        "foot": "Accuracy figures come from artist-separated cross-validation on the dataset (first guess 53.9%, top two 77.1%, chance 20%). Energy and danceability are our own measures, relative to the songs of the dataset. Style and instruments are estimates of the pretrained AST audio model; the mood is decided by our own models. Dataset: MIREX-like Mood Dataset (Panda et al., 2013), CC BY-NC-SA 4.0 – non-commercial use only.",
+        "foot": "Accuracy figures come from artist-separated cross-validation on the dataset (first guess 56.7%, top two 77.8%, chance 20%). Energy and danceability are our own measures, relative to the songs of the dataset. Style and instruments are estimates of the pretrained AST audio model. AST and the MERT music model only provide features: the mood is decided by our own models. Dataset: MIREX-like Mood Dataset (Panda et al., 2013), CC BY-NC-SA 4.0 – non-commercial use only.",
         "report_title": "Mood analysis",
         "suno_preview": "Song Preview · analysis summary",
         "suno_builder": "Fine-tune (optional)",
@@ -268,8 +277,66 @@ def css() -> None:
 
 
 @st.cache_resource(show_spinner=False)
+def _predictor_loader() -> tuple[threading.Thread, dict]:
+    """A modelleket háttérszálon tölti be, amint az első látogató megnyitja az oldalt.
+
+    Így a felület azonnal használható, és mire a felhasználó feltölti a dalt és
+    elindítja az elemzést, az AST, a MERT, a MiniLM és a Whisper is a memóriában van.
+    A szál nem hív Streamlit-függvényt, csak a modelleket tölti be.
+    """
+    holder: dict = {}
+
+    def load() -> None:
+        try:
+            predictor = Predictor()
+            if predictor.use_whisper:
+                predictor.whisper  # a Whisper is előre töltődjön, ne az első elemzéskor
+            _warm_run(predictor)
+            holder["predictor"] = predictor
+        except Exception as exc:  # az elemzés indításakor jelezzük
+            traceback.print_exc(file=sys.stderr)
+            holder["error"] = exc
+
+    thread = threading.Thread(target=load, name="mer-preload", daemon=True)
+    thread.start()
+    return thread, holder
+
+
+def _warm_run(predictor: Predictor) -> None:
+    """Egy próbaelemzés egy 4 s-os generált hangon. Az első elemzéskor egyszer lefordul
+    a librosa (numba) kódja, és ez a felhőben kb. fél perc; így ez nem a látogatóra vár."""
+    import soundfile as sf
+
+    sr = 22050
+    tone = 0.2 * np.sin(2 * np.pi * np.linspace(220, 660, 4 * sr) * np.arange(4 * sr) / sr)
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as handle:
+        path = Path(handle.name)
+    try:
+        sf.write(path, tone.astype(np.float32), sr)
+        predictor.predict(path, full=True, include_suno=True)
+    except Exception:  # a bemelegítés hibája nem akadályozza az appot
+        traceback.print_exc(file=sys.stderr)
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def warm_up() -> None:
+    """Elindítja a háttérbetöltést (egyszer a szerver élete alatt), és nem vár rá."""
+    _predictor_loader()
+
+
+def predictor_ready() -> bool:
+    thread, _ = _predictor_loader()
+    return not thread.is_alive()
+
+
 def load_predictor() -> Predictor:
-    return Predictor()
+    """A betöltött modellek; ha a háttérbetöltés még fut, megvárja."""
+    thread, holder = _predictor_loader()
+    thread.join()
+    if "error" in holder:
+        raise holder["error"]
+    return holder["predictor"]
 
 
 @st.cache_data(show_spinner=False, max_entries=8)
@@ -337,10 +404,22 @@ BRAND_ICON = (
 def topbar(status_key: str, busy: bool = False) -> None:
     left, mid, right = st.columns([6, 2.2, 1.2], vertical_alignment="center")
     left.markdown(f'<div class="brand">{BRAND_ICON}<span>{t("brand")}</span></div>', unsafe_allow_html=True)
-    mid.markdown(f'<div class="status{" busy" if busy else ""}"><i></i>{t(status_key)}</div>', unsafe_allow_html=True)
+    if status_key == "ready" and not predictor_ready():
+        with mid:
+            _loading_status()
+    else:
+        mid.markdown(f'<div class="status{" busy" if busy else ""}"><i></i>{t(status_key)}</div>', unsafe_allow_html=True)
     with right:
         st.segmented_control("Nyelv / Language", ["HU", "EN"], key="lang", label_visibility="collapsed")
     st.markdown('<hr class="rule">', unsafe_allow_html=True)
+
+
+@st.fragment(run_every=2)
+def _loading_status() -> None:
+    """„Modell betöltése”, amíg a háttérbetöltés fut; utána egyszer újrarajzolja az oldalt („készen áll”)."""
+    if predictor_ready():
+        st.rerun()
+    st.markdown(f'<div class="status busy"><i></i>{t("loading")}</div>', unsafe_allow_html=True)
 
 
 def _sync_active_source(upload, recording) -> tuple[bytes, str] | None:
@@ -472,6 +551,16 @@ def upload_screen() -> None:
     signal_slot.markdown(f'<div class="signal"><div class="top">{top}</div><div class="wave">{wave}</div><div class="stats">{stat_html}</div></div>', unsafe_allow_html=True)
 
     st.markdown(f'<div class="section">{t("sec_mode")}</div>', unsafe_allow_html=True)
+    st.session_state.setdefault("depth", "quick")
+    depth = st.segmented_control(
+        t("depth_quick"), ["quick", "full"], key="depth", label_visibility="collapsed",
+        format_func=lambda d: t("depth_quick") if d == "quick" else t("depth_full"),
+    ) or "quick"
+    full = depth == "full"
+    st.markdown(f'<div class="mode-hint">{t("depth_help_full" if full else "depth_help_quick")}</div>', unsafe_allow_html=True)
+    # Gyors elemzés, ha nincs megadva saját rész: a dal közepe (az intróban gyakran nincs ének)
+    if not full and seconds > 0 and start_at == 0 and (end_at is None or end_at >= seconds - 0.5):
+        start_at, end_at = max(0.0, (seconds - SEGMENT_SECONDS) / 2), None
     analyze_col, suno_col = st.columns(2)
     unreadable = active_source is not None and seconds <= 0
     # Indítás előtt kiszűrhető hibák (piros üzenet): túl rövid hang, rossz időtartomány
@@ -496,9 +585,9 @@ def upload_screen() -> None:
     elif problem:
         hint = ""
     else:
-        f_start, f_len = analysis_window(start_at, end_at, full=True)
+        f_start, f_len = analysis_window(start_at, end_at, full=full)
         f_end = min(f_start + f_len, seconds)
-        capped = (end_at or seconds) - f_start > MAX_SECONDS
+        capped = full and (end_at or seconds) - f_start > MAX_SECONDS
         hint = t("click_to_start") + " " + t("window_hint").format(full=f"{mmss(f_start)}–{mmss(f_end)}") + (
             " " + t("window_capped") if capped else ""
         )
@@ -511,7 +600,7 @@ def upload_screen() -> None:
     if (run_analyze or run_suno) and not blocked:
         st.session_state["job"] = {
             "data": data, "name": source_name,
-            "full": True, "model": model, "lyrics": lyrics_text,
+            "full": full, "model": model, "lyrics": lyrics_text,
             "midi": midi_upload.getvalue() if midi_upload else None,
             "start": start_at, "end": end_at,
             "include_suno": bool(run_suno),
@@ -521,7 +610,6 @@ def upload_screen() -> None:
         st.rerun()
 
     apk_card()
-    load_predictor()
 
 
 def in_android_app() -> bool:
@@ -578,7 +666,7 @@ def running_screen() -> None:
     scroll_to_top()
     topbar("running", busy=True)
     info, action = st.columns([6, 1.4], vertical_alignment="center")
-    mode = t("mode_suno") if job["target_screen"] == "suno" else t("mode_analyze")
+    mode = t("mode_suno") if job["target_screen"] == "suno" else t("mode_analyze" if job.get("full", True) else "mode_quick")
     chip_cls = "chip lime" if job["target_screen"] == "suno" else "chip"
     info.markdown(
         f'<div class="job"><span class="file">♫ {html.escape(job["name"])}</span><span class="{chip_cls}">{mode}</span></div>',
@@ -607,7 +695,8 @@ def running_screen() -> None:
         midi_path = Path(handle.name)
     try:
         result = load_predictor().predict(
-            path, full=True, model=job["model"], lyrics_text=job["lyrics"], midi_path=midi_path,
+            path, full=job.get("full", True), transcribe_lyrics=True, model=job["model"],
+            lyrics_text=job["lyrics"], midi_path=midi_path,
             progress=on_progress, start_at=job["start"], end_at=job["end"] or None,
             include_suno=bool(job.get("include_suno", False)),
         )
@@ -623,7 +712,7 @@ def running_screen() -> None:
             midi_path.unlink(missing_ok=True)
 
     st.session_state["result"] = result
-    st.session_state["meta"] = {"name": job["name"], "full": True, "model": job["model"]}
+    st.session_state["meta"] = {"name": job["name"], "full": job.get("full", True), "model": job["model"]}
     st.session_state.pop("feedback_saved", None)
     st.session_state.pop("suno_spec", None)
     st.session_state["suno_chat"] = []
@@ -816,7 +905,7 @@ def result_screen() -> None:
     st.markdown('<hr class="rule">', unsafe_allow_html=True)
 
     st.markdown(
-        f'<div class="result-file"><b>{html.escape(meta["name"])}</b>·<span>{t("mode_analyze")}</span>'
+        f'<div class="result-file"><b>{html.escape(meta["name"])}</b>·<span>{t("mode_analyze" if meta.get("full", True) else "mode_quick")}</span>'
         f'<span class="chip">{html.escape(t("models")[meta["model"]])}</span>'
         f'<span>{mmss(r.start_at)}–{mmss(r.start_at + r.analysed_seconds)}</span><span>{r.timing["total"]:.1f} s</span></div>',
         unsafe_allow_html=True,
@@ -1260,6 +1349,7 @@ def suno_screen() -> None:
 
 # --- Oldal -------------------------------------------------------------------------
 css()
+warm_up()
 screen = st.session_state["screen"]
 if screen == "running" and st.session_state.get("job"):
     running_screen()

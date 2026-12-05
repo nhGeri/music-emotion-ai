@@ -53,10 +53,10 @@ def split_chunks(text: str, max_words: int = config.LYRICS_CHUNK_WORDS) -> list[
     return chunks
 
 
-def load_encoder():
+def load_encoder(name: str = config.LYRICS_MODEL):
     from sentence_transformers import SentenceTransformer
 
-    return SentenceTransformer(config.LYRICS_MODEL)
+    return SentenceTransformer(name)
 
 
 def embed(texts: list[str], encoder) -> np.ndarray:

@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 from mer import config  # noqa: E402
 
-for repo in (config.AST_MODEL, config.LYRICS_MODEL, "Systran/faster-whisper-small"):
+for repo in (config.AST_MODEL, config.MERT_MODEL, config.LYRICS_MODEL, "Systran/faster-whisper-base"):
     print(f"Modell letöltése: {repo}", flush=True)
     # csak a PyTorch/CTranslate2 súlyok kellenek, az ONNX/OpenVINO/TF változatok nem
     snapshot_download(repo, ignore_patterns=["onnx/*", "openvino/*", "*.onnx", "tf_model*", "flax_model*", "rust_model*", "*.msgpack", "*.h5"])
