@@ -270,10 +270,11 @@ class Predictor:
         self, audio_path, full: bool = True, model: str = "all",
         lyrics_text: str | None = None, midi_path=None, progress: ProgressCallback | None = None,
         start_at: float = 0.0, end_at: float | None = None, include_suno: bool = False,
-        transcribe_lyrics: bool | None = None,
+        transcribe_lyrics: bool | None = None, use_mert: bool = True,
     ) -> Result:
         """`start_at`/`end_at`: az elemzett rész másodpercben (legfeljebb `MAX_SECONDS` = 5 perc).
-        `transcribe_lyrics`: kérjen-e Whisper-átiratot; alapból csak a teljes elemzés kér."""
+        `transcribe_lyrics`: kérjen-e Whisper-átiratot; alapból csak a teljes elemzés kér.
+        `use_mert`: a hang ágban a MERT is számítson (pontosabb, de lassabb); nélküle csak az AST."""
         timing, start = {}, time.perf_counter()
         listen = full if transcribe_lyrics is None else transcribe_lyrics
         will_transcribe = bool(listen and self.use_whisper and not (lyrics_text and lyrics_text.strip()))
@@ -283,7 +284,8 @@ class Predictor:
         # 1. Betöltés: 24 kHz a MERT-hez; ebből 22 050 Hz a saját mérésekhez, 16 kHz az AST-hez és a Whisperhez
         step.update("load")
         start_at, length = analysis_window(start_at, end_at, full)
-        load_sr = mert_features.SAMPLE_RATE if self.mert is not None else config.SAMPLE_RATE
+        mert = self.mert if use_mert else None
+        load_sr = mert_features.SAMPLE_RATE if mert is not None else config.SAMPLE_RATE
         y24, _ = librosa.load(audio_path, sr=load_sr, mono=True, offset=start_at, duration=length)
         raw = librosa.resample(y24, orig_sr=load_sr, target_sr=config.SAMPLE_RATE) if load_sr != config.SAMPLE_RATE else y24
         sr = config.SAMPLE_RATE
@@ -327,10 +329,10 @@ class Predictor:
             ast_tags.append(tags)
             ast_window_tags.append(w_tags)
             branch = [self._source_proba("ast", vector, models)]
-            if self.mert is not None:
+            if mert is not None:
                 first = int(offset * mert_features.SAMPLE_RATE)
                 piece = y24[first:first + int(SEGMENT_SECONDS * mert_features.SAMPLE_RATE)]
-                branch.append(self._source_proba("mert", self.mert.embedding(piece), models))
+                branch.append(self._source_proba("mert", mert.embedding(piece), models))
             segment_proba.append(np.mean(branch, axis=0))
         step.update("audio", len(parts) / (len(parts) + 1))
         excerpt = librosa.util.normalize(excerpt)

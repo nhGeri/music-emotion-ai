@@ -8,6 +8,7 @@
 #
 # Költség: Cloud Run ingyenes havi keret (kb. 25 óra aktív használat 2 vCPU / 4 GB mellett);
 # ha senki nem használja, 0 példány fut. Legfeljebb 1 példány, egy kapcsolat legfeljebb 1 óra.
+# gen2 környezet: a MERT-es elemzés ebben ~1,5× gyorsabb, mint a gen1 (gVisor) homokozóban; az ára ugyanaz.
 # Leállítás és törlés: scripts/delete_cloudrun.ps1
 param(
     [Parameter(Mandatory = $true)][string]$Project,
@@ -57,7 +58,8 @@ Invoke-Checked "docker" @("push", $image)
 Write-Host "== 4. Cloud Run szolgáltatás ==" -ForegroundColor Cyan
 Invoke-Checked $gcloud @("run", "deploy", $Service, "--image=$image", "--region=$Region", "--port=7860",
     "--cpu=2", "--memory=4Gi", "--min-instances=0", "--max-instances=1", "--concurrency=20",
-    "--timeout=3600", "--session-affinity", "--cpu-boost", "--allow-unauthenticated", "--quiet")
+    "--timeout=3600", "--session-affinity", "--cpu-boost", "--execution-environment=gen2",
+    "--allow-unauthenticated", "--quiet")
 
 Write-Host "== 5. Költségriasztás ($BudgetUsd USD) ==" -ForegroundColor Cyan
 try {

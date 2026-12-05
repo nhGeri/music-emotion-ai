@@ -68,6 +68,9 @@ TEXTS = {
         "depth_help_quick": "Gyors: a dal középső 30 másodperce (vagy a megadott kezdéstől), kb. fél perc alatt.",
         "depth_help_full": "Teljes dal: az egész dal (legfeljebb 5 perc) szakaszonként, 1–2 perc alatt.",
         "mode_quick": "gyors elemzés",
+        "precise": "Pontosabb · MERT zenei modell is",
+        "precise_help": "Bekapcsolva a MERT zenei modell is beleszól a hangzás értékelésébe: pontosabb (első tipp 53,9% → 56,7%), de az elemzés kb. másfél-kétszer annyi ideig tart.",
+        "precise_chip": "pontosabb",
         "analyze": "Analizálás", "suno_mode": "Suno prompt",
         "analyze_desc": "Teljes hangzás- és szövegelemzés, hangulatprofil, intenzitás és 3D térkép (tiszta nézet).",
         "suno_desc": "Teljes elemzés + szakaszonkénti mix-DNS, hangszergyűjtés és szerkeszthető Suno v6 / v6.1 prompt.",
@@ -123,7 +126,7 @@ TEXTS = {
         "summary_audio": "{tempo_word} ({bpm} BPM), {key} hangnemű, {energy_word} energiájú hangzás{instr}.",
         "summary_instr": ", főként {items}",
         "summary_lyrics": " A szöveg főbb témái: {themes}.", "summary_close": " A dal a(z) {second} hangulatot is erősen hordozza.",
-        "foot": "A pontossági adatok az adatbázison mért, előadók szerint szétválasztott keresztvalidációból származnak (első tipp 56,7%, első két tipp 77,8%, vak tippelés 20%). Az energia és a táncolhatóság saját mérőszám, az adatbázis dalaihoz viszonyítva. A stílus és a hangszerek az előtanított AST hangmodell becslései. Az AST és a MERT zenei modell csak jellemzőket ad: a hangulatról a saját modelljeink döntenek. Adatbázis: MIREX-like Mood Dataset (Panda et al., 2013), CC BY-NC-SA 4.0 – csak nem kereskedelmi célra.",
+        "foot": "A pontossági adatok az adatbázison mért, előadók szerint szétválasztott keresztvalidációból származnak (első tipp 53,9%, első két tipp 77,1%, a pontosabb móddal 56,7% és 77,8%; vak tippelés 20%). Az energia és a táncolhatóság saját mérőszám, az adatbázis dalaihoz viszonyítva. A stílus és a hangszerek az előtanított AST hangmodell becslései. Az AST és a MERT zenei modell csak jellemzőket ad: a hangulatról a saját modelljeink döntenek. Adatbázis: MIREX-like Mood Dataset (Panda et al., 2013), CC BY-NC-SA 4.0 – csak nem kereskedelmi célra.",
         "report_title": "Hangulatelemzés",
         "suno_preview": "Dal Preview · az elemzés összefoglalója",
         "suno_builder": "Finomhangolás (nem kötelező)",
@@ -171,6 +174,9 @@ TEXTS = {
         "depth_help_quick": "Quick: the middle 30 seconds of the song (or from the start you set), in about half a minute.",
         "depth_help_full": "Full song: the whole song (up to 5 minutes) section by section, in 1–2 minutes.",
         "mode_quick": "quick analysis",
+        "precise": "More accurate · add the MERT music model",
+        "precise_help": "When on, the MERT music model also judges the sound: more accurate (first guess 53.9% → 56.7%), but the analysis takes about 1.5–2 times as long.",
+        "precise_chip": "more accurate",
         "analyze": "Analyze", "suno_mode": "Suno prompt",
         "analyze_desc": "Full audio & lyrics analysis, mood profile, intensity and 3D map (clean view).",
         "suno_desc": "Full analysis + section-by-section mix DNA, instruments & editable Suno v6 / v6.1 prompt.",
@@ -226,7 +232,7 @@ TEXTS = {
         "summary_audio": "{tempo_word} ({bpm} BPM), in {key}, with a {energy_word} sound{instr}.",
         "summary_instr": ", mainly {items}",
         "summary_lyrics": " The main themes of the lyrics: {themes}.", "summary_close": " The song also strongly carries a {second} mood.",
-        "foot": "Accuracy figures come from artist-separated cross-validation on the dataset (first guess 56.7%, top two 77.8%, chance 20%). Energy and danceability are our own measures, relative to the songs of the dataset. Style and instruments are estimates of the pretrained AST audio model. AST and the MERT music model only provide features: the mood is decided by our own models. Dataset: MIREX-like Mood Dataset (Panda et al., 2013), CC BY-NC-SA 4.0 – non-commercial use only.",
+        "foot": "Accuracy figures come from artist-separated cross-validation on the dataset (first guess 53.9%, top two 77.1%, with the more accurate mode 56.7% and 77.8%; chance 20%). Energy and danceability are our own measures, relative to the songs of the dataset. Style and instruments are estimates of the pretrained AST audio model. AST and the MERT music model only provide features: the mood is decided by our own models. Dataset: MIREX-like Mood Dataset (Panda et al., 2013), CC BY-NC-SA 4.0 – non-commercial use only.",
         "report_title": "Mood analysis",
         "suno_preview": "Song Preview · analysis summary",
         "suno_builder": "Fine-tune (optional)",
@@ -558,6 +564,7 @@ def upload_screen() -> None:
     ) or "quick"
     full = depth == "full"
     st.markdown(f'<div class="mode-hint">{t("depth_help_full" if full else "depth_help_quick")}</div>', unsafe_allow_html=True)
+    precise = st.toggle(t("precise"), key="precise", value=False, help=t("precise_help"))
     # Gyors elemzés, ha nincs megadva saját rész: a dal közepe (az intróban gyakran nincs ének)
     if not full and seconds > 0 and start_at == 0 and (end_at is None or end_at >= seconds - 0.5):
         start_at, end_at = max(0.0, (seconds - SEGMENT_SECONDS) / 2), None
@@ -600,7 +607,7 @@ def upload_screen() -> None:
     if (run_analyze or run_suno) and not blocked:
         st.session_state["job"] = {
             "data": data, "name": source_name,
-            "full": full, "model": model, "lyrics": lyrics_text,
+            "full": full, "precise": precise, "model": model, "lyrics": lyrics_text,
             "midi": midi_upload.getvalue() if midi_upload else None,
             "start": start_at, "end": end_at,
             "include_suno": bool(run_suno),
@@ -667,6 +674,8 @@ def running_screen() -> None:
     topbar("running", busy=True)
     info, action = st.columns([6, 1.4], vertical_alignment="center")
     mode = t("mode_suno") if job["target_screen"] == "suno" else t("mode_analyze" if job.get("full", True) else "mode_quick")
+    if job.get("precise"):
+        mode += " · " + t("precise_chip")
     chip_cls = "chip lime" if job["target_screen"] == "suno" else "chip"
     info.markdown(
         f'<div class="job"><span class="file">♫ {html.escape(job["name"])}</span><span class="{chip_cls}">{mode}</span></div>',
@@ -698,7 +707,7 @@ def running_screen() -> None:
             path, full=job.get("full", True), transcribe_lyrics=True, model=job["model"],
             lyrics_text=job["lyrics"], midi_path=midi_path,
             progress=on_progress, start_at=job["start"], end_at=job["end"] or None,
-            include_suno=bool(job.get("include_suno", False)),
+            include_suno=bool(job.get("include_suno", False)), use_mert=bool(job.get("precise", False)),
         )
     except Exception as exc:  # vissza a feltöltéshez, érthető piros üzenettel (nyers hiba helyett)
         traceback.print_exc(file=sys.stderr)  # a szerver naplójába
@@ -712,7 +721,8 @@ def running_screen() -> None:
             midi_path.unlink(missing_ok=True)
 
     st.session_state["result"] = result
-    st.session_state["meta"] = {"name": job["name"], "full": job.get("full", True), "model": job["model"]}
+    st.session_state["meta"] = {"name": job["name"], "full": job.get("full", True), "model": job["model"],
+                                "precise": bool(job.get("precise", False))}
     st.session_state.pop("feedback_saved", None)
     st.session_state.pop("suno_spec", None)
     st.session_state["suno_chat"] = []
@@ -907,6 +917,7 @@ def result_screen() -> None:
     st.markdown(
         f'<div class="result-file"><b>{html.escape(meta["name"])}</b>·<span>{t("mode_analyze" if meta.get("full", True) else "mode_quick")}</span>'
         f'<span class="chip">{html.escape(t("models")[meta["model"]])}</span>'
+        + (f'<span class="chip">{t("precise_chip")}</span>' if meta.get("precise") else "") +
         f'<span>{mmss(r.start_at)}–{mmss(r.start_at + r.analysed_seconds)}</span><span>{r.timing["total"]:.1f} s</span></div>',
         unsafe_allow_html=True,
     )

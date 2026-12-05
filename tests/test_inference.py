@@ -116,6 +116,12 @@ def test_predictor_quick_and_full():
     profile = full.ensure_suno_profile()
     assert profile.tempo_bpm >= 45 and profile.sections
 
+    # A „pontosabb” mód nélkül csak az AST dönt a hangzásról: más (de érvényes) eredmény
+    if predictor.mert is not None:
+        ast_only = predictor.predict(path, use_mert=False)
+        assert ast_only.probabilities.sum() == pytest.approx(1.0, abs=1e-6)
+        assert not np.allclose(ast_only.by_source["audio"], result.by_source["audio"])
+
     with_suno = predictor.predict(path, full=True, model="svm", start_at=0, end_at=20, include_suno=True)
     assert with_suno.suno_profile is not None
     assert len(with_suno.suno_profile.sections) >= 1

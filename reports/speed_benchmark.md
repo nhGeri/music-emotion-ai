@@ -45,3 +45,17 @@ A hang ág szakaszonként az AST-n és a MERT-en tanult osztályozók átlaga.
   saját modellek 61 MB.
 - A MERT egy 30 s-os szakaszon ~4 s-ot ad hozzá (2 magon). A gyors elemzés ezért ~4 s-mal hosszabb,
   a teljes (7 szakasz) nagyjából kétszer annyi ideig tart.
+
+### Élesben, Cloud Runon (gyors elemzés, 30 s, Whisper base)
+
+Két szintetikus próbahanggal, az első elemzés a bemelegítés után (a lap az elemzés idejét mutatja):
+
+| Környezet | Idő |
+| --- | --- |
+| gen1 (gVisor homokozó), csak AST – korábban | ~11 s |
+| gen1, AST + MERT | 30–31 s |
+| gen2 (teljes Linux-kernel), AST + MERT | 16–25 s |
+
+A MERT helyben (2 szálon) egy 30 s-os szakaszon ~3,6 s; ebből ~37% a nyers hangon futó konvolúciós rész.
+Kipróbált, de elvetett gyorsítások: az ablakok együttes (batch) futtatása nem gyorsított (2,40 s → 2,45 s / 20 s hang);
+az int8 kvantálás csak 19%-ot gyorsított, a jellemzők viszont eltértek (koszinusz-hasonlóság 0,989), ezért nem éri meg.
