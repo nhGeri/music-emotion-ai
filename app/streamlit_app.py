@@ -557,14 +557,21 @@ def upload_screen() -> None:
     signal_slot.markdown(f'<div class="signal"><div class="top">{top}</div><div class="wave">{wave}</div><div class="stats">{stat_html}</div></div>', unsafe_allow_html=True)
 
     st.markdown(f'<div class="section">{t("sec_mode")}</div>', unsafe_allow_html=True)
-    st.session_state.setdefault("depth", "quick")
+    # A választás az elemzés után is megmarad: a widgetek állapotát a Streamlit törli, amíg
+    # nem látszanak (eredményoldal), ezért külön kulcsban őrizzük és onnan állítjuk vissza.
+    if "depth" not in st.session_state:
+        st.session_state["depth"] = st.session_state.get("depth_choice", "quick")
     depth = st.segmented_control(
         t("depth_quick"), ["quick", "full"], key="depth", label_visibility="collapsed",
         format_func=lambda d: t("depth_quick") if d == "quick" else t("depth_full"),
     ) or "quick"
+    st.session_state["depth_choice"] = depth
     full = depth == "full"
     st.markdown(f'<div class="mode-hint">{t("depth_help_full" if full else "depth_help_quick")}</div>', unsafe_allow_html=True)
-    precise = st.toggle(t("precise"), key="precise", value=False, help=t("precise_help"))
+    if "precise" not in st.session_state:
+        st.session_state["precise"] = st.session_state.get("precise_choice", False)
+    precise = st.toggle(t("precise"), key="precise", help=t("precise_help"))
+    st.session_state["precise_choice"] = precise
     # Gyors elemzés, ha nincs megadva saját rész: a dal közepe (az intróban gyakran nincs ének)
     if not full and seconds > 0 and start_at == 0 and (end_at is None or end_at >= seconds - 0.5):
         start_at, end_at = max(0.0, (seconds - SEGMENT_SECONDS) / 2), None
